@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 import { escapeHtml, sendEmail } from "~/services/email.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -8,7 +8,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!isSuperadmin(u)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const snap = await db.collection("reports").orderBy("createdAt", "desc").get();
   return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
 }
@@ -23,7 +23,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const body = await request.json();
     const reportId = body.id;
     if (!reportId) return Response.json({ error: "id obrigatorio" }, { status: 400 });
-    const db = getAdminFirestore();
+    const db = getFirestoreClient();
     const update: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     if (body.status) update.status = body.status;
     if (body.adminNotes !== undefined) update.adminNotes = body.adminNotes;

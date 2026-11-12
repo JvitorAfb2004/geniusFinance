@@ -29,3 +29,8 @@ playwright-report/
 
 # Design mockups / large assets not needed in source
 TELA/
+
+# Cloudflare Workers
+.wrangler/
+.dev.vars
+.dev.vars.*

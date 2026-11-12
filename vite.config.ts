@@ -1,4 +1,5 @@
 import { reactRouter } from "@react-router/dev/vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from '@tailwindcss/vite';
 
 import path from 'path';
@@ -24,10 +25,10 @@ export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [
-      reactRouter(),
+      cloudflare({ viteEnvironment: { name: "ssr" } }),
       tailwindcss(),
       versionServiceWorker(),
-
+      reactRouter(),
     ],
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
@@ -36,9 +37,16 @@ export default defineConfig(({mode}) => {
       noExternal: ['react-router'],
     },
     resolve: {
-      alias: {
-        '~': path.resolve(__dirname, 'app'),
-      },
+      alias: [
+        // The Worker runtime is browser-like, but Vite always appends the "node"
+        // condition when building for SSR and `firebase/*` lists "node" before
+        // "browser" in its exports map. Pin the browser builds explicitly: the
+        // Node build of Firestore pulls gRPC + protobufjs (`new Function()`),
+        // which the Workers runtime rejects at load time.
+        { find: /^firebase\/firestore$/, replacement: path.resolve(__dirname, 'node_modules/firebase/firestore/dist/esm/index.esm.js') },
+        { find: /^@firebase\/firestore$/, replacement: path.resolve(__dirname, 'node_modules/@firebase/firestore/dist/index.esm.js') },
+        { find: '~', replacement: path.resolve(__dirname, 'app') },
+      ],
       dedupe: ['react', 'react-dom'],
     },
     server: {

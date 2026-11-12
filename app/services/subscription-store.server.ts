@@ -1,4 +1,4 @@
-import { getAdminFirestore } from "./firebase-admin.server";
+import { getFirestoreClient } from "./firestore-rest.server";
 
 const SUB_COL = "subscriptions";
 const BILLING_COL = "billing_history";
@@ -28,7 +28,7 @@ export interface SubscriptionRecord {
 
 export async function getSubscriptionByEmail(email: string): Promise<SubscriptionRecord | null> {
   if (!email) return null;
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const snap = await db.collection(SUB_COL).where("userEmail", "==", email.toLowerCase().trim()).limit(1).get();
   if (snap.empty) return null;
   const doc = snap.docs[0];
@@ -37,7 +37,7 @@ export async function getSubscriptionByEmail(email: string): Promise<Subscriptio
 
 export async function setSubscriptionByEmail(email: string, data: Record<string, unknown>) {
   if (!email) throw new Error("email obrigatório");
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const normalized = email.toLowerCase().trim();
   const existing = await db.collection(SUB_COL).where("userEmail", "==", normalized).limit(1).get();
   const docData = { ...data, userEmail: normalized, updatedAt: new Date().toISOString() };
@@ -50,7 +50,7 @@ export async function setSubscriptionByEmail(email: string, data: Record<string,
 }
 
 export async function addBillingHistory(entry: Record<string, unknown>) {
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const ref = await db.collection(BILLING_COL).add({
     ...entry,
     createdAt: entry.createdAt || new Date().toISOString(),
@@ -60,7 +60,7 @@ export async function addBillingHistory(entry: Record<string, unknown>) {
 
 export async function markWebhookEventProcessed(eventId: string) {
   if (!eventId) return false;
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   try {
     await db.collection(EVENTS_COL).doc(eventId).create({ processedAt: new Date().toISOString() });
     return true;
@@ -72,7 +72,7 @@ export async function markWebhookEventProcessed(eventId: string) {
 }
 
 export async function getAllSubscriptions() {
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const snap = await db.collection(SUB_COL).orderBy("updatedAt", "desc").get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() } as SubscriptionRecord));
 }

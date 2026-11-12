@@ -1,7 +1,7 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
 import { getSubscriptionByEmail, getAllSubscriptions, setSubscriptionByEmail } from "~/services/subscription-store.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const u = await requireAuth(request);
@@ -25,7 +25,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!targetEmail || !planId) {
       return Response.json({ error: "targetEmail e planId obrigatorios" }, { status: 400 });
     }
-    const db = getAdminFirestore();
+    const db = getFirestoreClient();
     const planDoc = await db.collection("plans").doc(planId).get();
     if (!planDoc.exists) {
       return Response.json({ error: "plano nao encontrado" }, { status: 404 });

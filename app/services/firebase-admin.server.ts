@@ -1,3 +1,6 @@
+// Node-only. Used by local scripts (scripts/seed-*.ts).
+// Request handling must use `firestore-rest.server.ts`: the admin SDK depends
+// on gRPC/protobufjs and cannot load in the Cloudflare Workers runtime.
 import { cert, getApp, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";

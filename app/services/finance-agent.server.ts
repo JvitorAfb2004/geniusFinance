@@ -1,11 +1,11 @@
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 import { completeWithDeepSeek, type DeepSeekTool } from "~/services/deepseek.server";
 import { computeDRE } from "~/lib/dre";
 import { detectRecurring } from "~/lib/recurrenceDetector";
 import { buildScopedReadContext, createProposal, validateAgentScope } from "~/lib/finance-agent";
 import type { AgentMessage, ValidatedAgentScope } from "~/lib/finance-agent-types";
 
-const db = getAdminFirestore();
+const db = getFirestoreClient();
 const MAX_RESULTS = 500;
 let collectionCache = new Map<string, Record<string, unknown>[]>();
 const SYSTEM_PROMPT = `Você é o Agente Financeiro do Genius Finance.
@@ -49,7 +49,7 @@ function collectionPath(scope: ValidatedAgentScope, collection: string) {
   return scope.type === "ACCOUNT" ? `accounts/${scope.accountId}/${collection}` : `users/${scope.userId}/${collection}`;
 }
 
-function asJson(data: FirebaseFirestore.DocumentData, id: string) {
+function asJson(data: Record<string, unknown>, id: string) {
   return JSON.parse(JSON.stringify({ id, ...data }, (_, value) => value?.toDate instanceof Function ? value.toDate().toISOString() : value));
 }
 
@@ -150,7 +150,14 @@ export async function resolveFinanceReadScopes(uid: string): Promise<ReadScope[]
       label: String(accountData.name || data.accountName || accountId),
       context: {
         uid,
-        scope: { type: "ACCOUNT", userId: uid, accountId, accountName: String(accountData.name || data.accountName || accountId), role: memberData.role, permissions: memberData.permissions },
+        scope: {
+          type: "ACCOUNT",
+          userId: uid,
+          accountId,
+          accountName: String(accountData.name || data.accountName || accountId),
+          role: memberData.role as ValidatedAgentScope["role"],
+          permissions: memberData.permissions as Record<string, string[]> | undefined,
+        },
         context: "BUSINESS",
       },
     });

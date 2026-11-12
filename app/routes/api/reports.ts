@@ -1,11 +1,11 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
 import { requireAuth } from "~/lib/api-helpers.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 import { escapeHtml, sendEmail } from "~/services/email.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const authUser = await requireAuth(request);
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const snap = await db.collection("reports").where("reporterId", "==", authUser.uid).orderBy("createdAt", "desc").get();
   return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
 }
@@ -13,7 +13,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   const authUser = await requireAuth(request);
   const body = await request.json();
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
 
   const ref = await db.collection("reports").add({
     type: body.type || "bug",

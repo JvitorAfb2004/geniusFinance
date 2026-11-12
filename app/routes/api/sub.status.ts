@@ -1,7 +1,7 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { requireAuth, serializeFirestoreDoc } from "~/lib/api-helpers.server";
 import { getSubscriptionByEmail } from "~/services/subscription-store.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const authUser = await requireAuth(request);
@@ -10,7 +10,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
   let trial = null;
   try {
-    const db = getAdminFirestore();
+    const db = getFirestoreClient();
     const trialDoc = await db.collection("trials").doc(authUser.uid).get();
     if (trialDoc.exists) {
       const data = trialDoc.data();

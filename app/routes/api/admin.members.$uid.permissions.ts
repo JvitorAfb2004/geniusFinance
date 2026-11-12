@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { requireAuth } from "~/lib/api-helpers.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 
 export async function action({ request, params }: ActionFunctionArgs) {
   const u = await requireAuth(request);
@@ -13,7 +13,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
     return Response.json({ error: "accountId e permissions obrigatorios" }, { status: 400 });
   }
 
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const memberRef = db.collection("accounts").doc(accountId).collection("members").doc(memberUid);
   const memberDoc = await memberRef.get();
   if (!memberDoc.exists) {

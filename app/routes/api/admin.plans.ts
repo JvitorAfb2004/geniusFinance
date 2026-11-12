@@ -1,13 +1,13 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
-import { getAdminFirestore } from "~/services/firebase-admin.server";
+import { getFirestoreClient } from "~/services/firestore-rest.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const u = await requireAuth(request);
   if (!isSuperadmin(u)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
   const snap = await db.collection("plans").orderBy("createdAt", "desc").get();
   return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
 }
@@ -18,7 +18,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
   const body = await request.json();
-  const db = getAdminFirestore();
+  const db = getFirestoreClient();
 
   if (request.method === "POST") {
     const ref = await db.collection("plans").add({

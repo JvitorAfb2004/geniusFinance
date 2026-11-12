@@ -1,4 +1,4 @@
-import { getAdminAuth } from '~/services/firebase-admin.server';
+import { verifyFirebaseIdToken } from '~/services/auth.server';
 
 export async function getUserScope(request: Request): Promise<{
   userId: string;
@@ -11,8 +11,7 @@ export async function getUserScope(request: Request): Promise<{
   }
 
   const token = authHeader.slice(7);
-  const adminAuth = getAdminAuth();
-  const decoded = await adminAuth.verifyIdToken(token);
+  const decoded = await verifyFirebaseIdToken(token);
   const userId = decoded.uid;
 
   const activeScopeHeader = request.headers.get('X-Active-Scope');
