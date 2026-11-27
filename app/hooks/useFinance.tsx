@@ -15,7 +15,7 @@ import { ensureUserOnboardingDocs } from '../lib/onboarding';
 import { createAccount, getUserAccounts, getAccountMembers, getAccountInvites, migrateUserToAccount, createInvite, getPendingInvites, acceptInvite as acceptInviteSvc, archiveAccount, updateAccountSettings, revokeInvite } from '../lib/accountService';
 import { removeUndefinedFields } from '../lib/removeUndefinedFields';
 import { isValidValidationCode, newValidationCode, normalizeValidationCode } from '../lib/documentValidation';
-import { User, onAuthStateChanged } from 'firebase/auth';
+import { User, onAuthStateChanged, IdTokenResult } from 'firebase/auth';
 import {
   collection, doc, getDoc, writeBatch, serverTimestamp, onSnapshot, query,
 } from 'firebase/firestore';
@@ -65,7 +65,7 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
         tenantId: null,
         delete: async () => {},
         getIdToken: async () => '',
-        getIdTokenResult: async () => ({} as any),
+        getIdTokenResult: async () => ({} as unknown as IdTokenResult),
         reload: async () => {},
         toJSON: () => ({}),
         phoneNumber: null,
