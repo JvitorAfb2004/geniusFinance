@@ -1,19 +1,78 @@
 import { useEffect, useState } from "react";
-import { Link, Outlet, useNavigate, useLocation, useOutletContext } from "react-router";
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import { Form, Link, Outlet, useActionData, useLoaderData, useLocation, useNavigate, useOutletContext, useSubmit } from "react-router";
 import { useFinance } from "~/hooks/useFinance";
 import { Header } from "~/components/Header";
 import { MobileBottomNav } from "~/components/MobileBottomNav";
 import { getProtectedLoginPath } from "~/lib/authRedirect";
 import {
   PieChart, List, Calendar, Settings, FileBarChart, FileText, X,
-   Calculator, TrendingUp, Target, Users, Kanban, Layers,
-   Bug, Gauge, PanelLeftClose, PanelLeftOpen,
+  Calculator, TrendingUp, Target, Users, Kanban, Layers,
+  Bug, Gauge, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { FinanceAIAssistant } from "~/components/FinanceAIAssistant";
+import { logout, requireUserId } from "~/services/auth-direct.server";
+import { getUserAndAccounts } from "~/services/finance-db.server";
+import { commitSession, getSession } from "~/services/session.server";
+import type { ActiveScope } from "~/types";
 
 const DASHBOARD_VALUES_KEY = "dashboard_values_visible";
 const TERMS_KEY = "gh_terms_accepted";
+
+export async function loader({ request }: LoaderFunctionArgs) {
+  const userId = await requireUserId(request);
+  const { user, accounts } = await getUserAndAccounts(userId);
+
+  const cookieHeader = request.headers.get("Cookie");
+  const session = await getSession(cookieHeader);
+  const sessionScope = session.get("activeScope") as ActiveScope | undefined;
+
+  let activeScope: ActiveScope;
+  if (sessionScope && sessionScope.type === "ACCOUNT" && accounts.some((a) => a.account.id === sessionScope.accountId)) {
+    activeScope = sessionScope;
+  } else {
+    activeScope = { type: "PERSONAL", userId };
+  }
+
+  return {
+    user,
+    accounts,
+    activeScope,
+  };
+}
+
+export async function action({ request }: ActionFunctionArgs) {
+  const formData = await request.formData();
+  const intent = String(formData.get("intent") || "");
+
+  if (intent === "logout") {
+    return logout(request);
+  }
+
+  if (intent === "switch-scope") {
+    const rawScope = String(formData.get("scope") || "");
+    try {
+      const parsedScope = JSON.parse(rawScope) as ActiveScope;
+      const cookieHeader = request.headers.get("Cookie");
+      const session = await getSession(cookieHeader);
+      session.set("activeScope", parsedScope);
+
+      return Response.json(
+        { ok: true, activeScope: parsedScope },
+        {
+          headers: {
+            "Set-Cookie": await commitSession(session),
+          },
+        }
+      );
+    } catch {
+      return Response.json({ error: "Escopo inválido" }, { status: 400 });
+    }
+  }
+
+  return Response.json({ error: "Ação não reconhecida" }, { status: 400 });
+}
 
 interface MenuItem {
   path: string;
@@ -23,6 +82,7 @@ interface MenuItem {
 
 interface AppContext {
   dashboardValuesVisible: boolean;
+  activeScope: ActiveScope;
 }
 
 export function useAppContext() {
@@ -87,9 +147,11 @@ function ScopeBadge() {
 }
 
 export default function AppLayout() {
-  const { user, loading, signOut, pendingInvites } = useFinance();
+  const loaderData = useLoaderData<typeof loader>();
+  const { user, loading, signOut, pendingInvites, activeScope } = useFinance();
   const navigate = useNavigate();
   const location = useLocation();
+  const submit = useSubmit();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -110,11 +172,11 @@ export default function AppLayout() {
   });
 
   useEffect(() => {
-    if (!user) {
+    if (!loading && !user && !loaderData?.user) {
       navigate(getProtectedLoginPath(location.pathname, location.search), { replace: true });
       return;
     }
-  }, [user, navigate, location.pathname, location.search]);
+  }, [user, loading, loaderData?.user, navigate, location.pathname, location.search]);
 
   const handleToggleDashboardValues = () => {
     const next = !dashboardValuesVisible;
@@ -125,6 +187,16 @@ export default function AppLayout() {
   const navigateTo = (path: string) => {
     navigate(path);
     setIsSidebarOpen(false);
+  };
+
+  const handleLogout = () => {
+    try {
+      signOut();
+    } catch {}
+    localStorage.removeItem(TERMS_KEY);
+    const form = new FormData();
+    form.set("intent", "logout");
+    submit(form, { method: "post" });
   };
 
   const menuItems: MenuItem[] = [
@@ -148,7 +220,7 @@ export default function AppLayout() {
 
   const isActive = (path: string) => location.pathname === path;
 
-  if (loading) {
+  if (loading && !loaderData?.user) {
     return (
       <div className="flex h-[100dvh] items-center justify-center bg-bg">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -156,7 +228,7 @@ export default function AppLayout() {
     );
   }
 
-  if (!user) return null;
+  if (!user && !loaderData?.user) return null;
 
   return (
     <div className="flex h-[100dvh] bg-bg overflow-hidden text-text-primary">
@@ -216,7 +288,7 @@ export default function AppLayout() {
         <div className="mt-auto pt-4 flex flex-col gap-1 border-t border-[#f0f1ee]">
           <SidebarItem item={{ path: "/settings", label: "Configurações", icon: Settings }} isCollapsed={isCollapsed} isActive={isActive("/settings")} onClick={() => navigateTo("/settings")} badge={pendingInvites.length} />
           <button
-            onClick={() => { signOut(); setIsSidebarOpen(false); localStorage.removeItem(TERMS_KEY); }}
+            onClick={handleLogout}
             title={isCollapsed ? "Sair" : undefined}
             className={cn(
               "mx-2 px-4 py-2.5 text-[0.875rem] flex items-center gap-3 cursor-pointer rounded-xl transition-colors duration-150 text-left border-none text-[#8a919d] hover:bg-[#f1f2f0] hover:text-[#1a1d21]",
@@ -243,7 +315,7 @@ export default function AppLayout() {
           onToggleDashboardValues={handleToggleDashboardValues}
         />
         <main className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 pb-24 lg:pb-8 flex flex-col gap-6 bg-white">
-          <Outlet context={{ dashboardValuesVisible }} />
+          <Outlet context={{ dashboardValuesVisible, activeScope: loaderData.activeScope }} />
         </main>
       </div>
 

@@ -1,8 +1,10 @@
 import { useEffect } from "react";
-import type { LinksFunction, MetaFunction } from "react-router";
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
+import type { LinksFunction, LoaderFunctionArgs, MetaFunction } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from "react-router";
 import { FinanceProvider } from "./hooks/useFinance";
 import { registerServiceWorker } from "./lib/registerServiceWorker";
+import { getUserId } from "./services/auth-direct.server";
+import { getUserAndAccounts } from "./services/finance-db.server";
 import styles from "./styles/index.css?url";
 
 export const meta: MetaFunction = () => [
@@ -24,7 +26,19 @@ export const links: LinksFunction = () => [
   { rel: "stylesheet", href: styles },
 ];
 
+export async function loader({ request }: LoaderFunctionArgs) {
+  const userId = await getUserId(request);
+  if (!userId) {
+    return { user: null, accounts: [] };
+  }
+
+  const { user, accounts } = await getUserAndAccounts(userId);
+  return { user, accounts };
+}
+
 export default function Root() {
+  const loaderData = useLoaderData<typeof loader>();
+
   return (
     <html lang="pt-br">
       <head>
@@ -32,7 +46,7 @@ export default function Root() {
         <Links />
       </head>
       <body>
-        <FinanceProvider>
+        <FinanceProvider initialUser={loaderData?.user} initialAccounts={loaderData?.accounts}>
           <Outlet />
           <ServiceWorkerSetup />
         </FinanceProvider>

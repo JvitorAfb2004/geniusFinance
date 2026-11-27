@@ -44,9 +44,38 @@ function saveScope(scope: ActiveScope) {
 
 const FinanceContext = createContext<FinanceContextState | undefined>(undefined);
 
-export function FinanceProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+export interface FinanceProviderProps {
+  children: React.ReactNode;
+  initialUser?: { id: string; email: string; name: string } | null;
+  initialAccounts?: Array<{ account: { id: string; name: string; ownerId: string | null; type: string }; role: string }>;
+}
+
+export function FinanceProvider({ children, initialUser, initialAccounts }: FinanceProviderProps) {
+  const [user, setUser] = useState<User | null>(() => {
+    if (initialUser) {
+      return {
+        uid: initialUser.id,
+        email: initialUser.email,
+        displayName: initialUser.name,
+        emailVerified: true,
+        isAnonymous: false,
+        metadata: {},
+        providerData: [],
+        refreshToken: '',
+        tenantId: null,
+        delete: async () => {},
+        getIdToken: async () => '',
+        getIdTokenResult: async () => ({} as any),
+        reload: async () => {},
+        toJSON: () => ({}),
+        phoneNumber: null,
+        photoURL: null,
+        providerId: 'password',
+      } as unknown as User;
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(() => !initialUser);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -70,8 +99,33 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [leadOptionsLoaded, setLeadOptionsLoaded] = useState(false);
 
-  const [activeScope, setActiveScope] = useState<ActiveScope>({ type: 'PERSONAL', userId: '' });
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [activeScope, setActiveScope] = useState<ActiveScope>(() => {
+    if (initialUser) {
+      const saved = loadSavedScope();
+      if (saved) {
+        if (saved.type === 'PERSONAL') {
+          return { type: 'PERSONAL', userId: initialUser.id };
+        }
+        return saved;
+      }
+      return { type: 'PERSONAL', userId: initialUser.id };
+    }
+    return { type: 'PERSONAL', userId: '' };
+  });
+  const [accounts, setAccounts] = useState<Account[]>(() => {
+    if (initialAccounts && initialAccounts.length > 0) {
+      return initialAccounts.map((a) => ({
+        id: a.account.id,
+        name: a.account.name,
+        ownerId: a.account.ownerId || '',
+        memberRole: (a.role === 'owner' || a.role === 'admin' ? a.role : 'member') as AccountRole,
+        status: 'ACTIVE' as const,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+    return [];
+  });
   const [accountMembers, setAccountMembers] = useState<AccountMember[]>([]);
   const [accountInvites, setAccountInvites] = useState<AccountInvite[]>([]);
   const [pendingInvites, setPendingInvites] = useState<AccountInvite[]>([]);
@@ -81,8 +135,30 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   // Auth listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (!u) {
+      if (u) {
+        setUser(u);
+        ensureUserOnboardingDocs({
+          uid: u.uid,
+          email: u.email || '',
+          displayName: u.displayName || '',
+          authProvider: u.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'email',
+        }).catch((error) => {
+          console.error('Erro ao garantir onboarding do usuário:', error);
+        });
+
+        const saved = loadSavedScope();
+        if (saved) {
+          // Restore saved scope, updating userId for PERSONAL
+          if (saved.type === 'PERSONAL') {
+            setActiveScope({ type: 'PERSONAL', userId: u.uid });
+          } else {
+            setActiveScope(saved);
+          }
+        } else {
+          setActiveScope({ type: 'PERSONAL', userId: u.uid });
+        }
+      } else if (!initialUser) {
+        setUser(null);
         setTransactions([]);
         setCategories([]);
         setBudgets([]);
@@ -115,31 +191,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setLeadOptionsLoaded(false);
         setActiveScope({ type: 'PERSONAL', userId: '' });
         setLoading(false);
-      } else {
-        ensureUserOnboardingDocs({
-          uid: u.uid,
-          email: u.email || '',
-          displayName: u.displayName || '',
-          authProvider: u.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'email',
-        }).catch((error) => {
-          console.error('Erro ao garantir onboarding do usuário:', error);
-        });
-
-        const saved = loadSavedScope();
-        if (saved) {
-          // Restore saved scope, updating userId for PERSONAL
-          if (saved.type === 'PERSONAL') {
-            setActiveScope({ type: 'PERSONAL', userId: u.uid });
-          } else {
-            setActiveScope(saved);
-          }
-        } else {
-          setActiveScope({ type: 'PERSONAL', userId: u.uid });
-        }
       }
     });
     return () => unsubscribe();
-  }, []);
+  }, [initialUser]);
 
   // Persist activeScope to localStorage
   useEffect(() => {
