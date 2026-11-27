@@ -12,6 +12,7 @@
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "seed:demo": "tsx scripts/seed-demo.ts",
+    "migrate:firebase": "tsx scripts/migrate-firebase-to-postgres.ts",
     "deploy": "wrangler deploy",
     "preview": "vite preview"
   },
