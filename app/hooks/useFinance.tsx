@@ -204,6 +204,12 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
     activeScopeRef.current = normalized;
     setLoading(true);
     setActiveScopeState(normalized);
+    // Keep the server session in sync with the client scope (used by route loaders).
+    fetch('/api/switch-scope', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: normalized }),
+    }).catch(() => {});
   }, [user?.uid]);
 
   /* ---------------- Transactions ---------------- */

@@ -48,4 +48,5 @@ export default [
   { file: "routes/api/admin.members.$uid.permissions.ts", path: "api/admin/members/:uid/permissions" },
   { file: "routes/api.finance.ts", path: "api/finance" },
   { file: "routes/api.attachments.ts", path: "api/attachments" },
+  { file: "routes/api/switch-scope.ts", path: "api/switch-scope" },
 ] satisfies RouteConfig;
