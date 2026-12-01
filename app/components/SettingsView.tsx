@@ -4,7 +4,6 @@ import { LogOut, User, Shield, DownloadCloud, Pencil, Trash2, Plus, X, Check, Us
 import ConfirmModal from './ConfirmModal';
 import type { Category, DRESection, LeadOption, AccountRole, AccountMember, MemberPermissions } from '../types';
 import { PermissionsModal } from './PermissionsModal';
-import { auth } from '../lib/firebase';
 import { SECTION_LABELS } from '../lib/categories';
 
 type SettingsTab = 'geral' | 'conta' | 'comercial' | 'categorias' | 'tags';
@@ -804,10 +803,9 @@ export function SettingsView() {
           memberEmail={permissionTarget.email}
           currentPermissions={(permissionTarget.permissions || {}) as MemberPermissions}
           onSave={async (newPerms) => {
-            const token = await auth.currentUser?.getIdToken();
             await fetch(`/api/admin/members/${permissionTarget.uid}/permissions`, {
               method: 'PUT',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ accountId: activeScope.type === 'ACCOUNT' ? activeScope.accountId : '', permissions: newPerms }),
             });
             setPermissionTarget(null);

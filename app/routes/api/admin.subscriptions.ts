@@ -1,11 +1,13 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
+import { eq } from "drizzle-orm";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
 import { getSubscriptionByEmail, getAllSubscriptions, setSubscriptionByEmail } from "~/services/subscription-store.server";
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { db } from "~/db/index.server";
+import { plans } from "~/db/schema";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
   const subs = await getAllSubscriptions();
@@ -13,8 +15,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
   const body = await request.json();
@@ -25,12 +27,10 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!targetEmail || !planId) {
       return Response.json({ error: "targetEmail e planId obrigatorios" }, { status: 400 });
     }
-    const db = getFirestoreClient();
-    const planDoc = await db.collection("plans").doc(planId).get();
-    if (!planDoc.exists) {
+    const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1);
+    if (!plan) {
       return Response.json({ error: "plano nao encontrado" }, { status: 404 });
     }
-    const plan = planDoc.data()!;
     let periodEnd: string;
     if (body.indefinite) {
       periodEnd = new Date(Date.now() + 100 * 365 * 86400000).toISOString();
@@ -45,8 +45,8 @@ export async function action({ request }: ActionFunctionArgs) {
     await setSubscriptionByEmail(targetEmail, {
       status: "active",
       paymentMethod: null,
-      items: [{ planId, quantity: 1, unitPrice: plan.basePrice }],
-      totalAmount: plan.basePrice,
+      items: [{ planId, quantity: 1, unitPrice: Number(plan.basePrice) }],
+      totalAmount: Number(plan.basePrice),
       currentPeriodStart: now,
       currentPeriodEnd: periodEnd,
       updatedAt: now,

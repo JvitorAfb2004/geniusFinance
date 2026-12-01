@@ -1,9 +1,11 @@
 import type { ActionFunctionArgs } from "react-router";
+import { and, eq } from "drizzle-orm";
 import { requireAuth } from "~/lib/api-helpers.server";
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { db } from "~/db/index.server";
+import { accountMembers } from "~/db/schema";
 
 export async function action({ request, params }: ActionFunctionArgs) {
-  const u = await requireAuth(request);
+  const user = await requireAuth(request);
   const memberUid = params.uid;
   if (!memberUid) return Response.json({ error: "uid obrigatorio" }, { status: 400 });
 
@@ -13,18 +15,23 @@ export async function action({ request, params }: ActionFunctionArgs) {
     return Response.json({ error: "accountId e permissions obrigatorios" }, { status: 400 });
   }
 
-  const db = getFirestoreClient();
-  const memberRef = db.collection("accounts").doc(accountId).collection("members").doc(memberUid);
-  const memberDoc = await memberRef.get();
-  if (!memberDoc.exists) {
-    return Response.json({ error: "membro nao encontrado" }, { status: 404 });
-  }
-
-  const callerDoc = await db.collection("accounts").doc(accountId).collection("members").doc(u.uid).get();
-  if (!callerDoc.exists || !["owner", "admin"].includes(callerDoc.data()!.role as string)) {
+  const [caller] = await db
+    .select()
+    .from(accountMembers)
+    .where(and(eq(accountMembers.accountId, accountId), eq(accountMembers.userId, user.uid)))
+    .limit(1);
+  if (!caller || !["owner", "admin"].includes(caller.role)) {
     return Response.json({ error: "sem permissao" }, { status: 403 });
   }
 
-  await memberRef.update({ permissions, updatedAt: new Date().toISOString() });
+  const updated = await db
+    .update(accountMembers)
+    .set({ permissions })
+    .where(and(eq(accountMembers.accountId, accountId), eq(accountMembers.userId, memberUid)))
+    .returning({ id: accountMembers.id });
+  if (updated.length === 0) {
+    return Response.json({ error: "membro nao encontrado" }, { status: 404 });
+  }
+
   return Response.json({ success: true });
 }

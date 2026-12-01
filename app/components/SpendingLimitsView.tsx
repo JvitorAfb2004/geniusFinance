@@ -52,7 +52,7 @@ export function SpendingLimitsView() {
     try {
       await deleteSpendingLimit(limit.id);
     } catch {
-      // handled by handleFirestoreError
+      // Erro tratado pelo caller
     }
   };
 

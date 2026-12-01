@@ -1,57 +1,62 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
+import { desc, eq } from "drizzle-orm";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { db } from "~/db/index.server";
+import { plans } from "~/db/schema";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
-  const db = getFirestoreClient();
-  const snap = await db.collection("plans").orderBy("createdAt", "desc").get();
-  return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
+  const rows = await db.select().from(plans).orderBy(desc(plans.createdAt));
+  return Response.json({
+    success: true,
+    data: rows.map((row) => ({ ...row, basePrice: Number(row.basePrice) })),
+  });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
   const body = await request.json();
-  const db = getFirestoreClient();
 
   if (request.method === "POST") {
-    const ref = await db.collection("plans").add({
-      name: body.name,
-      basePrice: Number(body.basePrice || 0),
-      type: body.type || "PERSONAL",
-      abacateProductId: body.abacateProductId || "",
-      isPublic: body.isPublic !== false,
-      assignedTo: body.assignedTo || null,
-      createdBy: u.uid,
-      createdAt: new Date().toISOString(),
-    });
-    return Response.json({ success: true, data: { id: ref.id } }, { status: 201 });
+    const [created] = await db
+      .insert(plans)
+      .values({
+        name: body.name,
+        basePrice: String(Number(body.basePrice || 0)),
+        type: body.type || "PERSONAL",
+        abacateProductId: body.abacateProductId || "",
+        isPublic: body.isPublic !== false,
+        assignedTo: body.assignedTo || null,
+        createdBy: user.uid,
+      })
+      .returning({ id: plans.id });
+    return Response.json({ success: true, data: { id: created.id } }, { status: 201 });
   }
 
   if (request.method === "PUT") {
     const planId = body.id;
     if (!planId) return Response.json({ error: "id obrigatorio" }, { status: 400 });
-    const update: Record<string, unknown> = {};
+    const update: Partial<typeof plans.$inferInsert> = { updatedAt: new Date() };
     if (body.name !== undefined) update.name = body.name;
-    if (body.basePrice !== undefined) update.basePrice = Number(body.basePrice);
+    if (body.basePrice !== undefined) update.basePrice = String(Number(body.basePrice));
     if (body.type !== undefined) update.type = body.type;
     if (body.abacateProductId !== undefined) update.abacateProductId = body.abacateProductId;
     if (body.isPublic !== undefined) update.isPublic = body.isPublic;
     if (body.assignedTo !== undefined) update.assignedTo = body.assignedTo;
-    await db.collection("plans").doc(planId).update(update);
+    await db.update(plans).set(update).where(eq(plans.id, planId));
     return Response.json({ success: true });
   }
 
   if (request.method === "DELETE") {
     const planId = body.id;
     if (!planId) return Response.json({ error: "id obrigatorio" }, { status: 400 });
-    await db.collection("plans").doc(planId).delete();
+    await db.delete(plans).where(eq(plans.id, planId));
     return Response.json({ success: true });
   }
 

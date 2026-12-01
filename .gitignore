@@ -34,3 +34,6 @@ TELA/
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+# Uploads (boletos/recibos) — armazenados em disco na VPS
+uploads/

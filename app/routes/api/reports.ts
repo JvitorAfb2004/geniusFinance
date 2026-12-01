@@ -1,34 +1,39 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
+import { desc, eq } from "drizzle-orm";
 import { requireAuth } from "~/lib/api-helpers.server";
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { db } from "~/db/index.server";
+import { reports } from "~/db/schema";
 import { escapeHtml, sendEmail } from "~/services/email.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const authUser = await requireAuth(request);
-  const db = getFirestoreClient();
-  const snap = await db.collection("reports").where("reporterId", "==", authUser.uid).orderBy("createdAt", "desc").get();
-  return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
+  const rows = await db
+    .select()
+    .from(reports)
+    .where(eq(reports.reporterId, authUser.uid))
+    .orderBy(desc(reports.createdAt));
+  return Response.json({ success: true, data: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
   const authUser = await requireAuth(request);
   const body = await request.json();
-  const db = getFirestoreClient();
 
-  const ref = await db.collection("reports").add({
-    type: body.type || "bug",
-    title: body.title || "",
-    description: body.description || "",
-    severity: body.type === "bug" ? (body.severity || "medium") : null,
-    screenshot: body.screenshot || null,
-    module: body.module || null,
-    reporterId: authUser.uid,
-    reporterEmail: authUser.email,
-    reporterName: authUser.displayName || authUser.email,
-    status: "open",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  });
+  const [created] = await db
+    .insert(reports)
+    .values({
+      type: body.type || "bug",
+      title: body.title || "",
+      description: body.description || "",
+      severity: body.type === "bug" ? (body.severity || "medium") : null,
+      screenshot: body.screenshot || null,
+      module: body.module || null,
+      reporterId: authUser.uid,
+      reporterEmail: authUser.email,
+      reporterName: authUser.displayName || authUser.email,
+      status: "open",
+    })
+    .returning({ id: reports.id });
 
   const superadminEmail = process.env.SUPERADMIN_EMAIL;
   if (superadminEmail) {
@@ -39,5 +44,5 @@ export async function action({ request }: ActionFunctionArgs) {
     ).catch(() => {});
   }
 
-  return Response.json({ success: true, data: { id: ref.id } }, { status: 201 });
+  return Response.json({ success: true, data: { id: created.id } }, { status: 201 });
 }

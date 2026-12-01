@@ -1,21 +1,25 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "react-router";
+import { desc, eq } from "drizzle-orm";
 import { requireAuth, isSuperadmin } from "~/lib/api-helpers.server";
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { db } from "~/db/index.server";
+import { reports } from "~/db/schema";
 import { escapeHtml, sendEmail } from "~/services/email.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
-  const db = getFirestoreClient();
-  const snap = await db.collection("reports").orderBy("createdAt", "desc").get();
-  return Response.json({ success: true, data: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
+  const rows = await db.select().from(reports).orderBy(desc(reports.createdAt));
+  return Response.json({
+    success: true,
+    data: rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
+  });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const u = await requireAuth(request);
-  if (!isSuperadmin(u)) {
+  const user = await requireAuth(request);
+  if (!isSuperadmin(user)) {
     return Response.json({ error: "restrito" }, { status: 403 });
   }
 
@@ -23,22 +27,18 @@ export async function action({ request }: ActionFunctionArgs) {
     const body = await request.json();
     const reportId = body.id;
     if (!reportId) return Response.json({ error: "id obrigatorio" }, { status: 400 });
-    const db = getFirestoreClient();
-    const update: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+
+    const update: Partial<typeof reports.$inferInsert> = { updatedAt: new Date() };
     if (body.status) update.status = body.status;
     if (body.adminNotes !== undefined) update.adminNotes = body.adminNotes;
-    await db.collection("reports").doc(reportId).update(update);
+    const [row] = await db.update(reports).set(update).where(eq(reports.id, reportId)).returning();
 
-    if (body.status) {
-      const snap = await db.collection("reports").doc(reportId).get();
-      if (snap.exists) {
-        const report = snap.data()!;
-        sendEmail(
-          [report.reporterEmail as string],
-          `Report atualizado: ${escapeHtml(body.status)}`,
-          `<p>Seu report <strong>"${escapeHtml((report.title as string) || "")}"</strong> foi atualizado para: <strong>${escapeHtml(body.status)}</strong></p>`,
-        ).catch(() => {});
-      }
+    if (body.status && row?.reporterEmail) {
+      sendEmail(
+        [row.reporterEmail],
+        `Report atualizado: ${escapeHtml(body.status)}`,
+        `<p>Seu report <strong>"${escapeHtml(row.title || "")}"</strong> foi atualizado para: <strong>${escapeHtml(body.status)}</strong></p>`,
+      ).catch(() => {});
     }
     return Response.json({ success: true });
   }

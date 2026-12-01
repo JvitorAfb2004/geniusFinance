@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, Link, Outlet, useActionData, useLoaderData, useLocation, useNavigate, useOutletContext, useSubmit } from "react-router";
+import { Link, Outlet, useLoaderData, useLocation, useNavigate, useOutletContext } from "react-router";
 import { useFinance } from "~/hooks/useFinance";
 import { Header } from "~/components/Header";
 import { MobileBottomNav } from "~/components/MobileBottomNav";
@@ -148,10 +148,9 @@ function ScopeBadge() {
 
 export default function AppLayout() {
   const loaderData = useLoaderData<typeof loader>();
-  const { user, loading, signOut, pendingInvites, activeScope } = useFinance();
+  const { user, loading, pendingInvites, activeScope } = useFinance();
   const navigate = useNavigate();
   const location = useLocation();
-  const submit = useSubmit();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
@@ -190,13 +189,8 @@ export default function AppLayout() {
   };
 
   const handleLogout = () => {
-    try {
-      signOut();
-    } catch {}
     localStorage.removeItem(TERMS_KEY);
-    const form = new FormData();
-    form.set("intent", "logout");
-    submit(form, { method: "post" });
+    window.location.assign('/logout');
   };
 
   const menuItems: MenuItem[] = [
@@ -211,6 +205,8 @@ export default function AppLayout() {
     { path: "/spending-limits", label: "Limites", icon: Gauge },
     { path: "/sales", label: "Vendas", icon: TrendingUp },
     { path: "/goals", label: "Metas", icon: Target },
+    { path: "/financial-services", label: "Serviços", icon: Layers },
+    { path: "/partners", label: "Parceiros", icon: Users },
     { path: "/reports", label: "Relatórios Anuais", icon: FileBarChart },
     { path: "/report-issue", label: "Reportar Problema", icon: Bug },
     { path: "/commercial", label: "Leads", icon: Users },
@@ -263,7 +259,7 @@ export default function AppLayout() {
         <nav className="flex flex-col flex-1 overflow-y-auto gap-4">
           <SidebarSection label="Financeiro" isCollapsed={isCollapsed} />
           <div className="flex flex-col gap-1">
-             {menuItems.filter(i => ["/dashboard","/transactions","/cash-calendar","/monthly-closing","/fixed-monthly","/dre","/budget","/spending-limits","/sales","/goals","/reports"].includes(i.path)).map(item => (
+             {menuItems.filter(i => ["/dashboard","/transactions","/cash-calendar","/monthly-closing","/fixed-monthly","/dre","/budget","/spending-limits","/sales","/goals","/financial-services","/partners","/reports"].includes(i.path)).map(item => (
               <SidebarItem key={item.path} item={item} isCollapsed={isCollapsed} isActive={isActive(item.path)} onClick={() => navigateTo(item.path)} />
             ))}
           </div>

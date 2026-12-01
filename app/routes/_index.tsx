@@ -398,7 +398,7 @@ export default function Index() {
               },
               { 
                 q: "Meus dados financeiros estão realmente seguros?", 
-                a: "Sim, segurança é nossa prioridade absoluta. Toda a infraestrutura do Genius Finance roda sobre o Google Firebase, utilizando criptografia avançada de ponta a ponta, autenticação segura de nível bancário e backups automáticos diários." 
+                a: "Sim, segurança é nossa prioridade absoluta. Toda a infraestrutura do Genius Finance roda sobre banco de dados PostgreSQL com criptografia avançada de ponta a ponta, autenticação segura e backups automáticos diários." 
               },
               { 
                 q: "A plataforma é mesmo gratuita?", 

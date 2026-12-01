@@ -24,6 +24,8 @@ export const transactions = pgTable(
     endDate: varchar("end_date", { length: 10 }),
     supplierId: varchar("supplier_id", { length: 128 }),
     supplierName: varchar("supplier_name", { length: 255 }),
+    serviceId: varchar("service_id", { length: 128 }),
+    partnerId: varchar("partner_id", { length: 128 }),
     payments: jsonb("payments").$type<Payment[]>(),
     tagIds: jsonb("tag_ids").$type<string[]>(),
     firebaseId: varchar("firebase_id", { length: 128 }),

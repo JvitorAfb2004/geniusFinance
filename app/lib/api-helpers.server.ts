@@ -1,6 +1,13 @@
-import { verifyFirebaseIdToken } from "~/services/auth.server";
+import { getUser } from "~/services/auth-direct.server";
 
-export function isSuperadmin(user: { uid: string; email: string; role: string | null }) {
+export interface AuthUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: string | null;
+}
+
+export function isSuperadmin(user: { role: string | null; email: string }) {
   if (!user) return false;
   if (user.role === "superadmin") return true;
   const configuredSuperadminEmail = (process.env.SUPERADMIN_EMAIL || "").trim().toLowerCase();
@@ -8,37 +15,14 @@ export function isSuperadmin(user: { uid: string; email: string; role: string | 
   return Boolean(configuredSuperadminEmail && userEmail && configuredSuperadminEmail === userEmail);
 }
 
-export async function requireAuth(request: Request) {
-  const authHeader = request.headers.get("Authorization") || "";
-  const [scheme, token] = authHeader.split(" ");
-  if (scheme !== "Bearer" || !token) {
+/** Authenticates API calls through the HttpOnly session cookie (no Firebase tokens). */
+export async function requireAuth(request: Request): Promise<AuthUser> {
+  const user = await getUser(request);
+  if (!user) {
     throw new Response(JSON.stringify({ error: "nao autenticado" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
-  try {
-    return await verifyFirebaseIdToken(token);
-  } catch {
-    throw new Response(JSON.stringify({ error: "token invalido" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
-
-export function serializeFirestoreDoc(doc: Record<string, unknown>): Record<string, unknown> {
-  const data: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(doc)) {
-    if (value && typeof value === "object" && (value as Record<string, unknown>).constructor?.name === "Timestamp") {
-      data[key] = (value as { toDate: () => Date }).toDate().toISOString();
-    } else if (value && typeof value === "object" && (value as Record<string, unknown>)._seconds !== undefined) {
-      data[key] = new Date((value as Record<string, number>)._seconds * 1000).toISOString();
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      data[key] = serializeFirestoreDoc(value as Record<string, unknown>);
-    } else {
-      data[key] = value;
-    }
-  }
-  return data;
+  return { uid: user.id, email: user.email, displayName: user.name, role: user.role };
 }

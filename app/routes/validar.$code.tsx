@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '~/lib/firebase';
+import { Link, useLoaderData, useParams } from 'react-router';
+import { eq } from 'drizzle-orm';
+import { db } from '~/db/index.server';
+import { documentValidations } from '~/db/schema';
 import { isValidValidationCode, normalizeValidationCode } from '~/lib/documentValidation';
 
 interface ValidationRecord {
@@ -14,11 +14,11 @@ interface ValidationRecord {
 }
 
 type ValidationState =
-  | { kind: 'loading' }
-  | { kind: 'invalid' }
-  | { kind: 'not-found' }
-  | { kind: 'error' }
-  | { kind: 'found'; record: ValidationRecord };
+  | { kind: 'loading'; code: string }
+  | { kind: 'invalid'; code: string }
+  | { kind: 'not-found'; code: string }
+  | { kind: 'error'; code: string }
+  | { kind: 'found'; code: string; record: ValidationRecord };
 
 function formatIssuedAt(value: string): string {
   const date = new Date(value);
@@ -28,42 +28,35 @@ function formatIssuedAt(value: string): string {
 
 // Página pública (sem login) lida pelo QRCode impresso. Mostra só metadados de
 // autenticidade — nunca CPF, valores ou o corpo do documento.
-export default function ValidarDocumentoRoute() {
-  const params = useParams();
-  const rawCode = params.code ?? '';
-  const code = normalizeValidationCode(rawCode);
-  const [state, setState] = useState<ValidationState>({ kind: 'loading' });
+export async function loader({ params }: { params: { code?: string } }): Promise<ValidationState> {
+  const code = normalizeValidationCode(params.code ?? '');
+  if (!isValidValidationCode(code)) return { kind: 'invalid', code };
 
-  useEffect(() => {
-    if (!isValidValidationCode(code)) {
-      setState({ kind: 'invalid' });
-      return;
-    }
-    let cancelled = false;
-    setState({ kind: 'loading' });
-    getDoc(doc(db, 'document_validations', code))
-      .then((snapshot) => {
-        if (cancelled) return;
-        if (!snapshot.exists()) {
-          setState({ kind: 'not-found' });
-          return;
-        }
-        const data = snapshot.data();
-        setState({
-          kind: 'found',
-          record: {
-            code: String(data.code ?? code),
-            title: String(data.title ?? ''),
-            templateName: String(data.templateName ?? ''),
-            issuedAt: String(data.issuedAt ?? ''),
-            issuerName: data.issuerName ? String(data.issuerName) : undefined,
-            status: data.status === 'REVOKED' ? 'REVOKED' : 'VALID',
-          },
-        });
-      })
-      .catch(() => { if (!cancelled) setState({ kind: 'error' }); });
-    return () => { cancelled = true; };
-  }, [code]);
+  const [row] = await db
+    .select()
+    .from(documentValidations)
+    .where(eq(documentValidations.code, code))
+    .limit(1);
+
+  if (!row) return { kind: 'not-found', code };
+
+  return {
+    kind: 'found',
+    code,
+    record: {
+      code: row.code,
+      title: row.title,
+      templateName: row.templateName ?? '',
+      issuedAt: row.issuedAt,
+      issuerName: row.issuerName ?? undefined,
+      status: row.status === 'REVOKED' ? 'REVOKED' : 'VALID',
+    },
+  };
+}
+
+export default function ValidarDocumentoRoute() {
+  const state = useLoaderData<typeof loader>() as ValidationState;
+  const { code } = state;
 
   return (
     <div className="min-h-[100dvh] bg-bg text-text-primary flex flex-col">

@@ -6,7 +6,10 @@ export const accounts = pgTable("accounts", {
   name: varchar("name", { length: 255 }).notNull(),
   type: varchar("type", { length: 20 }).notNull(), // 'PERSONAL' | 'BUSINESS'
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+  status: varchar("status", { length: 20 }).default("ACTIVE").notNull(), // 'ACTIVE' | 'ARCHIVED'
+  settings: jsonb("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export type AccountSelect = typeof accounts.$inferSelect;

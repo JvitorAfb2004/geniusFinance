@@ -92,7 +92,7 @@ A plataforma poderá ficar temporariamente indisponível por:
 - Atualizações;
 - Falhas técnicas;
 - Problemas de infraestrutura;
-- Instabilidade de provedores terceiros (Google Firebase);
+- Instabilidade de provedores terceiros (hospedagem e banco de dados);
 - Eventos de força maior;
 - Questões de segurança.
 
@@ -100,7 +100,7 @@ Sempre que possível, manutenções relevantes serão comunicadas aos usuários.
 
 10. BACKUP E EXPORTAÇÃO DE DADOS
 
-Os dados são armazenados no Google Cloud Firestore, que possui replicação e backups gerenciados pelo Google.
+Os dados são armazenados em banco de dados PostgreSQL com backup gerenciado pela plataforma.
 
 O usuário deve manter cópias próprias das informações relevantes, especialmente dados financeiros, projetos e relatórios estratégicos.
 
@@ -109,8 +109,7 @@ A plataforma oferece exportação de transações em formato CSV na tela de Conf
 11. SERVIÇOS DE TERCEIROS
 
 A plataforma utiliza os seguintes serviços de terceiros:
-- Google Firebase (autenticação Google e banco de dados Firestore);
-- Google Cloud (hospedagem e infraestrutura do Firebase).
+- Provedor de hospedagem e banco de dados PostgreSQL contratado pela GENIUS WEB.
 
 A GENIUS WEB não se responsabiliza por falhas, indisponibilidade, alterações ou políticas próprias desses terceiros, salvo quando houver responsabilidade legal aplicável.
 

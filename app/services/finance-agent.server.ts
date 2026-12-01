@@ -1,11 +1,23 @@
-import { getFirestoreClient } from "~/services/firestore-rest.server";
+import { and, eq } from "drizzle-orm";
+import { db } from "~/db/index.server";
+import { accountMembers, accounts, aiActionNonces } from "~/db/schema";
 import { completeWithDeepSeek, type DeepSeekTool } from "~/services/deepseek.server";
 import { computeDRE } from "~/lib/dre";
 import { detectRecurring } from "~/lib/recurrenceDetector";
 import { buildScopedReadContext, createProposal, validateAgentScope } from "~/lib/finance-agent";
 import type { AgentMessage, ValidatedAgentScope } from "~/lib/finance-agent-types";
+import {
+  closeMonth,
+  createResource,
+  deleteResource,
+  listResource,
+  moveTransaction,
+  reopenMonth,
+  resolveAccountId,
+  updateResource,
+  type FinanceResource,
+} from "~/services/finance-repo.server";
 
-const db = getFirestoreClient();
 const MAX_RESULTS = 500;
 let collectionCache = new Map<string, Record<string, unknown>[]>();
 const SYSTEM_PROMPT = `Você é o Agente Financeiro do Genius Finance.
@@ -45,19 +57,35 @@ export const FINANCE_AGENT_TOOLS: DeepSeekTool[] = [
 export type AgentContext = { uid: string; scope: ValidatedAgentScope; context: "PERSONAL" | "BUSINESS" };
 export type ReadScope = { label: string; context: AgentContext };
 
-function collectionPath(scope: ValidatedAgentScope, collection: string) {
-  return scope.type === "ACCOUNT" ? `accounts/${scope.accountId}/${collection}` : `users/${scope.userId}/${collection}`;
-}
+const COLLECTION_RESOURCES: Record<string, FinanceResource> = {
+  transactions: "transactions",
+  categories: "categories",
+  tags: "tags",
+  budgets: "budgets",
+  "spending-limits": "spending-limits",
+  goals: "goals",
+  "monthly-closings": "monthly-closings",
+  "sales-targets": "sales-targets",
+};
 
-function asJson(data: Record<string, unknown>, id: string) {
-  return JSON.parse(JSON.stringify({ id, ...data }, (_, value) => value?.toDate instanceof Function ? value.toDate().toISOString() : value));
+async function accountIdOf(context: AgentContext): Promise<string> {
+  return resolveAccountId(
+    context.uid,
+    context.scope.type === "ACCOUNT"
+      ? { scopeType: "ACCOUNT", accountId: context.scope.accountId ?? "" }
+      : { scopeType: "PERSONAL" },
+  );
 }
 
 async function listCollection(name: string, context: AgentContext) {
   const cacheKey = `${context.scope.type}:${context.scope.accountId || context.scope.userId}:${name}`;
   if (collectionCache.has(cacheKey)) return collectionCache.get(cacheKey)!;
-  const snapshot = await db.collection(collectionPath(context.scope, name)).get();
-  const result = snapshot.docs.map((doc) => asJson(doc.data(), doc.id)).filter((item: Record<string, unknown>) => item.context === context.context || name === "tags" || name === "monthly-closings");
+  const resource = COLLECTION_RESOURCES[name];
+  if (!resource) return [];
+  const rows = await listResource(resource, await accountIdOf(context));
+  const result = rows
+    .map((row) => JSON.parse(JSON.stringify(row)) as Record<string, unknown>)
+    .filter((item) => item.context === context.context || name === "tags" || name === "monthly-closings");
   collectionCache.set(cacheKey, result);
   return result;
 }
@@ -125,38 +153,38 @@ export function canUseAction(scope: ValidatedAgentScope, action: string, permiss
 export async function resolveFinanceScope(request: Request, uid: string): Promise<AgentContext> {
   const scope = validateAgentScope(request, uid);
   if (scope.type === "ACCOUNT") {
-    const member = await db.collection(`accounts/${scope.accountId}/members`).doc(uid).get();
-    if (!member.exists) throw new Error("usuário não pertence a este escopo");
-    scope.role = (member.data()?.role as ValidatedAgentScope["role"]);
-    scope.permissions = member.data()?.permissions as Record<string, string[]> | undefined;
+    const [member] = await db
+      .select()
+      .from(accountMembers)
+      .where(and(eq(accountMembers.accountId, scope.accountId ?? ""), eq(accountMembers.userId, uid)))
+      .limit(1);
+    if (!member) throw new Error("usuário não pertence a este escopo");
+    scope.role = member.role as ValidatedAgentScope["role"];
+    scope.permissions = member.permissions as Record<string, string[]> | undefined;
   }
   return { uid, scope, context: scope.type === "ACCOUNT" ? "BUSINESS" : "PERSONAL" };
 }
 
 export async function resolveFinanceReadScopes(uid: string): Promise<ReadScope[]> {
   const scopes: ReadScope[] = [{ label: "Pessoal", context: { uid, scope: { type: "PERSONAL", userId: uid }, context: "PERSONAL" } }];
-  const memberships = await db.collection(`user-accounts/${uid}/memberships`).get();
-  for (const membership of memberships.docs) {
-    const data = membership.data();
-    const accountId = typeof data.accountId === "string" ? data.accountId : "";
-    if (!accountId) continue;
-    const member = await db.collection(`accounts/${accountId}/members`).doc(uid).get();
-    if (!member.exists) continue;
-    const memberData = member.data() || {};
-    const account = await db.collection("accounts").doc(accountId).get();
-    if (!account.exists) continue;
-    const accountData = account.data() || {};
+  const memberships = await db
+    .select({ account: accounts, role: accountMembers.role, permissions: accountMembers.permissions })
+    .from(accountMembers)
+    .innerJoin(accounts, eq(accountMembers.accountId, accounts.id))
+    .where(eq(accountMembers.userId, uid));
+  for (const membership of memberships) {
+    if (membership.account.type !== "BUSINESS" || membership.account.status === "ARCHIVED") continue;
     scopes.push({
-      label: String(accountData.name || data.accountName || accountId),
+      label: membership.account.name,
       context: {
         uid,
         scope: {
           type: "ACCOUNT",
           userId: uid,
-          accountId,
-          accountName: String(accountData.name || data.accountName || accountId),
-          role: memberData.role as ValidatedAgentScope["role"],
-          permissions: memberData.permissions as Record<string, string[]> | undefined,
+          accountId: membership.account.id,
+          accountName: membership.account.name,
+          role: membership.role as ValidatedAgentScope["role"],
+          permissions: membership.permissions as Record<string, string[]> | undefined,
         },
         context: "BUSINESS",
       },
@@ -165,91 +193,87 @@ export async function resolveFinanceReadScopes(uid: string): Promise<ReadScope[]
   return scopes;
 }
 
+function resourceForAction(action: string): FinanceResource {
+  if (action.includes("transaction")) return "transactions";
+  if (action.includes("categor")) return "categories";
+  if (action.includes("budget")) return "budgets";
+  if (action.includes("goal")) return "goals";
+  if (action.includes("spending_limit")) return "spending-limits";
+  return "tags";
+}
+
 export async function executeFinanceProposal(proposal: { action: string; arguments: Record<string, unknown> }, context: AgentContext) {
   const action = proposal.action;
   const args = proposal.arguments;
-  const now = new Date().toISOString();
+  const accountId = await accountIdOf(context);
+
   if (action === "close_month" || action === "reopen_month") {
     const year = Number(args.year), month = Number(args.month);
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) throw new Error("competência inválida");
-    const ref = db.collection(collectionPath(context.scope, "monthly-closings")).doc(`${year}-${String(month).padStart(2, "0")}`);
     if (action === "reopen_month") {
-      await ref.update({ status: "OPEN", reopenedBy: context.uid, reopenedAt: new Date().toISOString(), updatedAt: now });
-      return { id: ref.id, status: "OPEN" };
+      await reopenMonth(accountId, year, month, context.context, context.uid);
+      return { year, month, status: "OPEN" };
     }
-    const rows = await listTransactions({ startDate: `${year}-${String(month).padStart(2, "0")}-01`, endDate: `${year}-${String(month).padStart(2, "0")}-31` }, context);
-    const totalIncome = rows.filter((item: Record<string, unknown>) => item.type === "INCOME").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const totalExpense = rows.filter((item: Record<string, unknown>) => item.type === "EXPENSE").reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const data = { userId: context.uid, context: context.context, year, month, status: "CLOSED", totalIncome, totalExpense, totalCreditCard: 0, balance: totalIncome - totalExpense, openingBalance: 0, closingBalance: totalIncome - totalExpense, notes: String(args.notes || ""), closedBy: context.uid, closedAt: now, createdAt: now, updatedAt: now };
-    await ref.set(data, { merge: true });
-    return { id: ref.id, ...data };
+    await closeMonth(accountId, context.uid, year, month, String(args.notes || ""), context.context);
+    return { year, month, status: "CLOSED" };
   }
+
   if (action === "switch_scope") {
     const scopeType = typeof args.scopeType === "string" ? args.scopeType : "";
-    const accountId = typeof args.accountId === "string" ? args.accountId : "";
+    const accountIdArg = typeof args.accountId === "string" ? args.accountId : "";
     const accountName = typeof args.accountName === "string" ? args.accountName : "";
     if (scopeType !== "PERSONAL" && scopeType !== "ACCOUNT") throw new Error("tipo de escopo inválido");
-    if (scopeType === "ACCOUNT" && !accountId) throw new Error("accountId obrigatório para ACCOUNT");
+    if (scopeType === "ACCOUNT" && !accountIdArg) throw new Error("accountId obrigatório para ACCOUNT");
     const newScope = scopeType === "PERSONAL"
       ? { type: "PERSONAL" as const, userId: context.uid }
-      : { type: "ACCOUNT" as const, userId: context.uid, accountId, accountName };
+      : { type: "ACCOUNT" as const, userId: context.uid, accountId: accountIdArg, accountName };
     return { switched: true, scope: newScope, message: `Escopo alterado para ${scopeType === "PERSONAL" ? "Pessoal" : accountName}. Agora refaça a operação anterior.` };
   }
+
   if (action === "move_transaction") {
     const sourceId = typeof args.id === "string" ? args.id : "";
     const sourceScopeType = typeof args.fromScopeType === "string" ? args.fromScopeType : "";
     const sourceAccountId = typeof args.fromAccountId === "string" ? args.fromAccountId : "";
     if (!sourceId || !sourceScopeType) throw new Error("id e fromScopeType são obrigatórios");
-    const sourceScope: ValidatedAgentScope = sourceScopeType === "PERSONAL"
-      ? { type: "PERSONAL", userId: context.uid }
-      : { type: "ACCOUNT", userId: context.uid, accountId: sourceAccountId };
-    const sourcePath = collectionPath(sourceScope, "transactions");
-    const sourceDoc = await db.collection(sourcePath).doc(sourceId).get();
-    if (!sourceDoc.exists) throw new Error("transação de origem não encontrada");
-    const sourceData = sourceDoc.data()!;
-    const { id: _oldId, userId: _oldUser, createdAt: _oldCreated, ...txData } = sourceData as Record<string, unknown>;
-    const newRef = await db.collection(collectionPath(context.scope, "transactions")).add({ ...txData, userId: context.uid, context: context.context, createdAt: now, updatedAt: now });
-    await db.collection(sourcePath).doc(sourceId).delete();
-    return { moved: true, from: sourceId, to: newRef.id, fromScope: sourceScopeType, toScope: context.scope.type };
+    const resolvedSource = await resolveAccountId(
+      context.uid,
+      sourceScopeType === "ACCOUNT" ? { scopeType: "ACCOUNT", accountId: sourceAccountId } : { scopeType: "PERSONAL" },
+    );
+    await moveTransaction(resolvedSource, accountId, sourceId, context.uid, context.context, args.date ? String(args.date) : undefined);
+    return { moved: true, from: sourceId, fromScope: sourceScopeType, toScope: context.scope.type };
   }
-  const collection = action.includes("transaction") ? "transactions" : action.includes("category") ? "categories" : action.includes("budget") ? "budgets" : action.includes("goal") ? "goals" : action.includes("spending_limit") ? "spending-limits" : "tags";
-  const path = collectionPath(context.scope, collection);
+
+  const resource = resourceForAction(action);
+  const allowed = new Set(["title", "amount", "date", "type", "status", "isFixed", "groupId", "installmentInfo", "categoryId", "endDate", "tagIds", "name", "section", "order", "year", "month", "plannedAmount", "targetAmount", "currentAmount", "deadline", "category", "color", "limitAmount", "categoryIds"]);
+
   if (action.startsWith("create_")) {
     if (typeof args.title !== "string" && typeof args.name !== "string") throw new Error("dados obrigatórios ausentes");
     if (args.amount !== undefined && (!Number.isFinite(Number(args.amount)) || Number(args.amount) <= 0)) throw new Error("valor inválido");
-    const allowed = new Set(["title", "amount", "date", "type", "status", "isFixed", "groupId", "installmentInfo", "categoryId", "endDate", "tagIds", "name", "section", "order", "year", "month", "plannedAmount", "targetAmount", "currentAmount", "deadline", "category", "color", "limitAmount", "categoryIds"]);
     const clean = Object.fromEntries(Object.entries(args).filter(([key]) => allowed.has(key)));
-    const data = { ...clean, userId: context.uid, context: context.context, createdAt: now, updatedAt: now };
-    delete (data as Record<string, unknown>).id;
-    const ref = await db.collection(path).add(data);
-    return { id: ref.id, ...data };
+    return createResource(resource, accountId, context.uid, { ...clean, context: context.context });
   }
 
   const id = typeof args.id === "string" ? args.id : "";
-  if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error("ID inválido");
-  const ref = db.collection(path).doc(id);
-  const current = await ref.get();
-  if (!current.exists) throw new Error("registro não encontrado");
+  if (!id) throw new Error("ID inválido");
 
   if (action.startsWith("delete_")) {
-    await ref.delete();
+    await deleteResource(resource, accountId, id);
     return { id, deleted: true };
   }
 
-  const allowed = new Set(["title", "amount", "date", "type", "status", "isFixed", "groupId", "installmentInfo", "categoryId", "endDate", "tagIds", "name", "section", "order", "year", "month", "plannedAmount", "targetAmount", "currentAmount", "deadline", "category", "color", "limitAmount", "categoryIds"]);
-  const updates = { ...Object.fromEntries(Object.entries(args).filter(([key]) => allowed.has(key))), updatedAt: now };
-  delete (updates as Record<string, unknown>).id;
-  await ref.update(updates);
-  return { id, ...current.data(), ...updates };
+  const updates = Object.fromEntries(Object.entries(args).filter(([key]) => allowed.has(key)));
+  const updated = await updateResource(resource, accountId, id, updates);
+  if (!updated) throw new Error("registro não encontrado");
+  return updated;
 }
 
 export async function consumeProposal(id: string, uid: string, expiresAt: number) {
-  try {
-    await db.collection("ai_action_nonces").doc(id).create({ uid, expiresAt, createdAt: new Date().toISOString() });
-  } catch (error) {
-    if ((error as { code?: number }).code === 6) throw new Error("proposta já utilizada");
-    throw error;
-  }
+  const inserted = await db
+    .insert(aiActionNonces)
+    .values({ id, uid, expiresAt: new Date(expiresAt) })
+    .onConflictDoNothing()
+    .returning({ id: aiActionNonces.id });
+  if (inserted.length === 0) throw new Error("proposta já utilizada");
 }
 
 export async function runFinanceAgent(messages: AgentMessage[], active: AgentContext, readScopes: ReadScope[] = [{ label: active.scope.type === "PERSONAL" ? "Pessoal" : active.scope.accountName || "Empresa", context: active }]) {
@@ -269,9 +293,9 @@ export async function runFinanceAgent(messages: AgentMessage[], active: AgentCon
         if ((operation === "edit" || operation === "delete") && action !== "move_transaction") {
           const id = typeof args.id === "string" ? args.id : "";
           if (id) {
-            const collection = action.includes("transaction") ? "transactions" : action.includes("category") ? "categories" : action.includes("budget") ? "budgets" : action.includes("goal") ? "goals" : action.includes("spending_limit") ? "spending-limits" : "tags";
-            const doc = await db.collection(collectionPath(active.scope, collection)).doc(id).get();
-            if (!doc.exists) throw new Error("registro não encontrado no escopo ativo. Verifique se o ID pertence à conta corrente.");
+            const resource = resourceForAction(action);
+            const rows = await listResource(resource, await accountIdOf(active));
+            if (!rows.some((row) => row.id === id)) throw new Error("registro não encontrado no escopo ativo. Verifique se o ID pertence à conta corrente.");
           }
         }
         return { content: "Preparei esta alteração para sua confirmação.", proposal: createProposal({ uid: active.uid, scope: active.scope, action, arguments: args, preview: { operation, action } }) };

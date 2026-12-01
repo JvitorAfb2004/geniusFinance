@@ -2,10 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useFinance } from '../hooks/useFinance';
 import { ActiveScope } from '../types';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Menu, Building2, User, Plus } from 'lucide-react';
-import { format, addMonths, subMonths } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
+import { Eye, EyeOff, Menu, Building2, User, Plus } from 'lucide-react';
 import { ScopeSwitchModal } from './ScopeSwitchModal';
+import { MonthYearPicker } from './MonthYearPicker';
 
 export function Header({
   onOpenMenu,
@@ -43,6 +42,8 @@ export function Header({
     '/spending-limits': 'Limites',
     '/sales': 'Vendas',
     '/goals': 'Metas',
+    '/financial-services': 'Serviços',
+    '/partners': 'Parceiros',
     '/reports': 'Relatórios Anuais',
     '/subscription': 'Assinatura',
     '/report-issue': 'Reportar Problema',
@@ -104,27 +105,9 @@ export function Header({
         </div>
 
         {showMonthNav && (
-          <div className="flex items-center gap-1 text-sm font-medium bg-[#f6f7f9] rounded-full px-1.5 sm:px-2 py-1 sm:py-1.5 ml-auto sm:ml-0 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSelectedMonth(subMonths(selectedMonth, 1))}
-            aria-label="Mês anterior"
-            className="p-1.5 text-[#9aa1ac] hover:text-[#1a1d21] hover:bg-white rounded-full transition-colors border-none bg-transparent cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="w-[4.5rem] sm:w-22 text-center capitalize text-[#1a1d21] font-semibold text-[0.72rem] sm:text-[0.82rem] select-none">
-            {format(selectedMonth, 'MMM / yyyy', { locale: ptBR })}
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelectedMonth(addMonths(selectedMonth, 1))}
-            aria-label="Próximo mês"
-            className="p-1.5 text-[#9aa1ac] hover:text-[#1a1d21] hover:bg-white rounded-full transition-colors border-none bg-transparent cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+          <div className="ml-auto sm:ml-0">
+            <MonthYearPicker value={selectedMonth} onChange={setSelectedMonth} />
+          </div>
         )}
 
         {showScopeSwitcher && (

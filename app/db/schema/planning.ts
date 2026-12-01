@@ -91,6 +91,8 @@ export const monthlyClosings = pgTable("monthly_closings", {
   notes: varchar("notes", { length: 1000 }),
   closedBy: varchar("closed_by", { length: 255 }),
   closedAt: timestamp("closed_at"),
+  reopenedBy: varchar("reopened_by", { length: 255 }),
+  reopenedAt: timestamp("reopened_at"),
   firebaseId: varchar("firebase_id", { length: 128 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

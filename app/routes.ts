@@ -3,6 +3,7 @@ import { type RouteConfig } from "@react-router/dev/routes";
 export default [
   { file: "routes/_index.tsx", index: true },
   { file: "routes/login.tsx", path: "login" },
+  { file: "routes/logout.ts", path: "logout" },
   { file: "routes/validar.$code.tsx", path: "validar/:code" },
   {
     file: "routes/_app.tsx",
@@ -18,6 +19,8 @@ export default [
       { file: "routes/_app.spending-limits.tsx", path: "spending-limits" },
       { file: "routes/_app.sales.tsx", path: "sales" },
       { file: "routes/_app.goals.tsx", path: "goals" },
+      { file: "routes/_app.financial-services.tsx", path: "financial-services" },
+      { file: "routes/_app.partners.tsx", path: "partners" },
       { file: "routes/_app.commercial.tsx", path: "commercial" },
       { file: "routes/_app.projects.tsx", path: "projects" },
       { file: "routes/_app.service-types.tsx", path: "service-types" },
@@ -43,4 +46,6 @@ export default [
   { file: "routes/api/admin.subscriptions.ts", path: "api/admin/subscriptions" },
   { file: "routes/api/admin.reports.ts", path: "api/admin/reports" },
   { file: "routes/api/admin.members.$uid.permissions.ts", path: "api/admin/members/:uid/permissions" },
+  { file: "routes/api.finance.ts", path: "api/finance" },
+  { file: "routes/api.attachments.ts", path: "api/attachments" },
 ] satisfies RouteConfig;

@@ -14,19 +14,19 @@ Site: geniusweb.online
 2. DADOS COLETADOS
 
 2.1. Dados fornecidos pelo usuário:
-- Dados de autenticação Google: nome, e-mail, foto de perfil e identificador único (UID) do Firebase Auth;
+- Dados de autenticação: nome, e-mail e senha (armazenada com hash bcrypt);
 - Dados financeiros: transações (receitas, despesas, cartões de crédito), categorias, orçamentos, metas financeiras, metas de vendas, relatórios;
 - Dados de CRM: leads (nome do cliente, e-mail, telefone, serviço, status, origem, descrição);
 - Dados de projetos: projetos, tarefas, subtarefas, responsáveis, prazos, status, tipos de serviço;
 - Configurações do usuário: preferências de exibição do dashboard, alertas, escopo ativo (pessoal ou empresarial).
 
 2.2. Dados coletados automaticamente:
-- Informações de uso: o Firebase pode coletar endereço IP, tipo de navegador, sistema operacional e dados de sessão para fins de autenticação e segurança;
+- Informações de uso: o servidor pode registrar endereço IP, tipo de navegador, sistema operacional e dados de sessão para fins de autenticação e segurança;
 - Dados de cache local: a plataforma armazena preferências do usuário no localStorage do navegador (escopo ativo, visibilidade de valores, alertas e widgets do dashboard).
 
 2.3. Dados NÃO coletados:
 - A plataforma não utiliza cookies próprios;
-- A plataforma não utiliza serviços de analytics (Google Analytics, Firebase Analytics, etc.);
+- A plataforma não utiliza serviços de analytics (Google Analytics, etc.);
 - A plataforma não coleta dados de localização geográfica precisa;
 - A plataforma não realiza fingerprinting ou tracking entre sites.
 
@@ -34,10 +34,10 @@ Site: geniusweb.online
 
 Os dados são tratados para as seguintes finalidades:
 
-- Autenticação e controle de acesso à plataforma (Firebase Auth);
+- Autenticação e controle de acesso à plataforma (sessão por cookie);
 - Armazenamento e exibição dos dados financeiros e de projetos inseridos pelo usuário;
 - Compartilhamento de dados entre membros da mesma conta empresarial;
-- Envio de convites para participação em contas empresariais (via Firestore);
+- Envio de convites para participação em contas empresariais (via banco de dados);
 - Exportação de transações em CSV;
 - Suporte técnico;
 - Cumprimento de obrigações legais.
@@ -57,7 +57,7 @@ Os dados do usuário podem ser compartilhados nas seguintes situações:
 5.1. Contas empresariais: quando o usuário participa de uma conta empresarial, os dados inseridos no escopo da conta (transações, projetos, leads, etc.) são acessíveis aos demais membros da conta, conforme as permissões definidas pelo administrador.
 
 5.2. Prestadores de serviços:
-- Google LLC (Firebase Auth e Cloud Firestore): autenticação e armazenamento de dados. Política: https://policies.google.com/privacy
+- Provedor de hospedagem e banco de dados PostgreSQL contratado pela GENIUS WEB: armazenamento de dados.
 
 5.3. Autoridades competentes: quando exigido por lei, ordem judicial ou autoridade administrativa.
 
@@ -65,13 +65,13 @@ Os dados do usuário podem ser compartilhados nas seguintes situações:
 
 6. TRANSFERÊNCIA INTERNACIONAL DE DADOS
 
-Os dados são armazenados no Google Cloud Firestore, cujos servidores podem estar localizados fora do Brasil. O Google LLC possui certificação e adere a padrões internacionais de proteção de dados.
+Os dados são armazenados em banco de dados PostgreSQL sob responsabilidade da GENIUS WEB, com backup gerenciado pela própria plataforma. A transferência internacional ocorre apenas se a infraestrutura de hospedagem contratada estiver localizada fora do Brasil.
 
 Ao utilizar a plataforma, o usuário consente com a transferência internacional de seus dados para viabilizar o funcionamento do serviço, nos termos do art. 33 da LGPD.
 
 7. ARMAZENAMENTO E RETENÇÃO
 
-Os dados são armazenados no Google Cloud Firestore enquanto a conta do usuário estiver ativa.
+Os dados são armazenados em banco de dados PostgreSQL enquanto a conta do usuário estiver ativa.
 
 O usuário pode solicitar a exclusão de seus dados pelo e-mail contato@geniusweb.online.
 
@@ -98,13 +98,13 @@ O prazo para resposta é de até 15 dias, conforme o art. 19, II da LGPD. [REVIS
 
 A GENIUS WEB adota as seguintes medidas de segurança:
 
-- Autenticação via Google OAuth 2.0;
-- Banco de dados com regras de acesso baseadas em permissões do usuário (Firestore Security Rules);
-- Criptografia de dados em trânsito (HTTPS/TLS) e em repouso (Firestore);
+- Autenticação por e-mail e senha;
+- Banco de dados PostgreSQL com OS escopos isolados por conta e permissões de membro;
+- Criptografia de dados em trânsito (HTTPS/TLS) e senhas com hash bcrypt;
 - Separação lógica de dados por usuário (escopo pessoal) e por conta empresarial (escopo conta);
-- Validação de integridade de documentos (schema validation nas regras do Firestore);
+- Validação de integridade dos dados no servidor;
 - Proteção contra escrita não autorizada (verificação de userId e papéis de membro);
-- Senha e credenciais gerenciadas exclusivamente pelo Google (a plataforma não armazena senhas próprias);
+- Credenciais gerenciadas exclusivamente pela plataforma (senhas armazenadas com hash);
 - Isolamento de escopos: usuários não autenticados não têm acesso a nenhum dado.
 
 10. localStorage
@@ -124,11 +124,11 @@ Nenhuma informação pessoal identificável é armazenada no localStorage.
 
 11. UPLOAD DE ARQUIVOS
 
-A plataforma permite upload de arquivos Excel (.xlsx) e CSV para importação de transações financeiras. Os arquivos são processados localmente no navegador do usuário e os dados extraídos são armazenados no Firestore.
+A plataforma permite upload de arquivos Excel (.xlsx) e CSV para importação de transações financeiras. Os arquivos são processados localmente no navegador do usuário e os dados extraídos são armazenados no banco de dados PostgreSQL.
 
 12. CRIAÇÃO DE CONTA EMPRESARIAL E CONVITES
 
-Ao criar uma conta empresarial, o usuário (proprietário) pode convidar outros usuários por e-mail. O e-mail do convidado é armazenado no Firestore para viabilizar o convite.
+Ao criar uma conta empresarial, o usuário (proprietário) pode convidar outros usuários por e-mail. O e-mail do convidado é armazenado no banco de dados para viabilizar o convite.
 
 O convidado pode verificar convites pendentes ao fazer login na plataforma com o mesmo e-mail.
 

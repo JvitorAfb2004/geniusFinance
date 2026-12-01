@@ -1,6 +1,14 @@
-import { User } from 'firebase/auth';
-
 export type ContextType = 'PERSONAL' | 'BUSINESS';
+
+// Usuário autenticado exposto ao cliente (sessão por cookie, sem Firebase).
+// Mantém `uid`/`displayName` para compatibilidade com os componentes existentes.
+export interface AppUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string | null;
+}
+
 export type TransactionType = 'INCOME' | 'EXPENSE' | 'CREDIT_CARD'; // Deprecated: keep for existing data
 export type TransactionStatus = 'PENDING' | 'PAID';
 export type ViewType = 'DASHBOARD' | 'TRANSACTIONS' | 'FIXED_MONTHLY' | 'REPORTS' | 'SETTINGS' | 'DRE' | 'BUDGET' | 'SALES' | 'IMPORT' | 'CALCULATORS' | 'GOALS' | 'COMMERCIAL' | 'PROJECTS' | 'SERVICE_TYPES' | 'SUBSCRIPTION' | 'ADMIN_PLANS' | 'ADMIN_SUBS' | 'ADMIN_REPORTS' | 'REPORT_ISSUE';
@@ -350,6 +358,8 @@ export interface Transaction {
   // Fornecedor (saída) / destinatário (entrada)
   supplierId?: string;
   supplierName?: string;
+  serviceId?: string;
+  partnerId?: string;
 
   // Pagamentos parciais (apenas lançamentos avulsos, sem groupId)
   payments?: Payment[];
@@ -363,7 +373,7 @@ export interface Transaction {
 }
 
 export interface FinanceContextState {
-  user: User | null;
+  user: AppUser | null;
   loading: boolean;
   signInWithGoogle: () => Promise<void>;
   signOut: () => void;

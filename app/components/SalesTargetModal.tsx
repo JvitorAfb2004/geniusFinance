@@ -52,7 +52,7 @@ export default function SalesTargetModal({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch {
-      // Error handled by handleFirestoreError
+      // Erro tratado pelo caller
     } finally {
       setSubmitting(false);
     }

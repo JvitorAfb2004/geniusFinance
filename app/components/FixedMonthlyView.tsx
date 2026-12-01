@@ -38,7 +38,7 @@ export function FixedMonthlyView() {
   }
 
   return (
-    <div className="flex flex-col h-full gap-5">
+    <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div className="p-5 flex items-center gap-4">
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg"><TrendingUp className="w-6 h-6" /></div>
@@ -76,12 +76,12 @@ export function FixedMonthlyView() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 clay overflow-hidden flex flex-col">
+      <div className="clay flex flex-col">
         <div className="p-6 border-b border-slate-100">
           <h2 className="text-xl font-bold font-sans text-gray-900">Lançamentos Fixos do Mês</h2>
           <p className="text-sm text-gray-500 mt-1">Contas e assinaturas que se repetem todos os meses.</p>
         </div>
-        <div className="flex-1 overflow-hidden p-4">
+        <div className="p-4">
           <TransactionTable hideHeaderTitle fixedOnly />
         </div>
       </div>

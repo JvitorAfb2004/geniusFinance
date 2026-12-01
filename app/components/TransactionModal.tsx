@@ -19,6 +19,7 @@ import { motion } from 'motion/react';
 import { parseISO } from 'date-fns';
 import { formatCurrency } from '../lib/utils';
 import { getPaidAmount, getEffectiveStatus } from '../lib/transactionActions';
+import { TransactionAttachments } from './TransactionAttachments';
 
 export function TransactionModal({ 
   onClose, 
@@ -77,6 +78,10 @@ export function TransactionModal({
   const [showNewSupplier, setShowNewSupplier] = useState(false);
   const [newSupplierContact, setNewSupplierContact] = useState('');
   const [newSupplierDocument, setNewSupplierDocument] = useState('');
+  const [services, setServices] = useState<{ id: string; name: string; value: number }[]>([]);
+  const [partnerOptions, setPartnerOptions] = useState<{ id: string; name: string }[]>([]);
+  const [serviceId, setServiceId] = useState(initialData?.serviceId || '');
+  const [partnerId, setPartnerId] = useState(initialData?.partnerId || '');
   const supplierDropdownRef = useRef<HTMLDivElement>(null);
 
   // Pagamentos parciais (apenas edição de lançamento avulso)
@@ -336,6 +341,19 @@ export function TransactionModal({
     };
   };
 
+  useEffect(() => {
+    const params = new URLSearchParams({ scopeType: activeScope.type });
+    if (activeScope.type === 'ACCOUNT') params.set('accountId', activeScope.accountId);
+    fetch(`/api/finance?${params}&resource=financial-services`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => { if (json?.ok) setServices(json.data); })
+      .catch(() => {});
+    fetch(`/api/finance?${params}&resource=partners`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => { if (json?.ok) setPartnerOptions(json.data); })
+      .catch(() => {});
+  }, [activeScope]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const val = getNumericAmount();
@@ -360,6 +378,8 @@ export function TransactionModal({
         tagIds: selectedTagIds,
       };
       if (categoryId) baseTx.categoryId = categoryId;
+      if (serviceId) baseTx.serviceId = serviceId;
+      if (partnerId) baseTx.partnerId = partnerId;
       if (hasEndDate && endDate) baseTx.endDate = endDate;
       if (supplierName.trim()) {
         baseTx.supplierName = supplierName.trim();
@@ -391,7 +411,7 @@ export function TransactionModal({
 
       onClose();
     } catch {
-      // Error handled by handleFirestoreError
+      // Erro tratado pelo caller
     } finally {
       setSubmitting(false);
     }
@@ -1024,6 +1044,39 @@ Sugestão pela descrição: <strong className="text-[#1a1d21]">{suggestedCategor
               )}
             </div>
           )}
+
+          {(services.length > 0 || partnerOptions.length > 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Serviço (comissão)</label>
+                <select
+                  value={serviceId}
+                  onChange={(event) => setServiceId(event.target.value)}
+                  className="mt-1 w-full clay-input px-3 py-2.5 outline-none text-sm"
+                >
+                  <option value="">Sem serviço</option>
+                  {services.map((service) => (
+                    <option key={service.id} value={service.id}>{service.name} — {formatCurrency(service.value)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Parceiro (indicação)</label>
+                <select
+                  value={partnerId}
+                  onChange={(event) => setPartnerId(event.target.value)}
+                  className="mt-1 w-full clay-input px-3 py-2.5 outline-none text-sm"
+                >
+                  <option value="">Sem parceiro</option>
+                  {partnerOptions.map((partner) => (
+                    <option key={partner.id} value={partner.id}>{partner.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {initialData?.id && <TransactionAttachments transactionId={initialData.id} />}
 
           {initialData && (
             <div className="text-xs text-gray-400 space-y-0.5 pt-2">

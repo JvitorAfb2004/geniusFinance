@@ -106,7 +106,7 @@ export function SpendingLimitModal({
       }
       onClose();
     } catch {
-      // handled by handleFirestoreError
+      // Erro tratado pelo caller
     } finally {
       setSubmitting(false);
     }
@@ -120,7 +120,7 @@ export function SpendingLimitModal({
       await deleteSpendingLimit(initialData.id);
       onClose();
     } catch {
-      // handled by handleFirestoreError
+      // Erro tratado pelo caller
     } finally {
       setSubmitting(false);
     }
