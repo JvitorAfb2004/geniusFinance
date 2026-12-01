@@ -1,27 +1,59 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Genius Finance (GeniusHub)
 
-# Run and deploy your AI Studio app
+Plataforma de gestão financeira, comercial e de projetos. React Router v7 + SSR
+em Node.js, PostgreSQL via Drizzle ORM, autenticação por e-mail/senha.
 
-This contains everything you need to run your app locally.
+## Requisitos
 
-View your app in AI Studio: https://ai.studio/apps/20aeb2ae-1d93-43cc-88f8-8492863baf96
+- Node.js 20+
+- PostgreSQL 16+
 
-## Run Locally
+## Setup (idempotente)
 
-**Prerequisites:**  Node.js
+```bash
+cp .env.example .env   # preencha DATABASE_URL e SESSION_SECRET
+npm run setup          # valida Node/.env, instala deps e aplica o schema
+npm run dev            # http://localhost:3000
+```
 
+O `npm run setup` pode ser executado novamente sem efeitos colaterais: ele só
+instala dependências quando `node_modules` não existe e o `drizzle-kit push` é
+idempotente.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Produção (VPS)
 
-## DeepSeek
+```bash
+npm install
+npm run build
+npm run start          # react-router-serve em build/server/index.js
+```
 
-Configure these server-side variables in Vercel:
+O `.env` é carregado automaticamente por `app/db/index.server.ts`. Anexos são
+gravados em `uploads/` (configurável por `UPLOAD_DIR`), então produção exige
+runtime Node com volume persistente — não Cloudflare Workers.
+
+## Comandos
+
+| Comando | Descrição |
+|---|---|
+| `npm run setup` | Setup completo e idempotente. |
+| `npm run dev` | Servidor de desenvolvimento. |
+| `npm run build` | Build de produção (client + SSR). |
+| `npm run start` | Sobe o build de produção. |
+| `npm run lint` | `tsc --noEmit`. |
+| `npm test` | Testes unitários (Vitest). |
+| `npx playwright test` | Testes E2E (requer Chromium). |
+| `npx drizzle-kit push` | Aplica o schema no banco. |
+
+## Mapa do projeto
+
+Consulte [`docs/FEATURE_MAP.md`](docs/FEATURE_MAP.md) para módulos, rotas,
+comandos e seletores de UI.
+
+## Agente financeiro (DeepSeek)
+
+Variáveis server-side:
 
 - `DEEPSEEK_API_KEY`: chave da API oficial da DeepSeek.
 - `DEEPSEEK_MODEL`: opcional; padrão `deepseek-v4-flash`.
+- `AI_AGENT_SECRET`: segredo para assinatura das propostas do agente.
