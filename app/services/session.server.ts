@@ -1,5 +1,10 @@
 import { createCookieSessionStorage } from "react-router";
 
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret && process.env.NODE_ENV === "production") {
+  throw new Error("SESSION_SECRET is required when NODE_ENV=production");
+}
+
 export const sessionStorage = createCookieSessionStorage({
   cookie: {
     name: "__session",
@@ -7,7 +12,7 @@ export const sessionStorage = createCookieSessionStorage({
     maxAge: 60 * 60 * 24 * 30, // 30 days
     path: "/",
     sameSite: "lax",
-    secrets: [process.env.SESSION_SECRET || "geniushub_session_secret_2026_super_secure_key"],
+    secrets: [sessionSecret ?? "dev-only-geniushub-session-secret"],
     secure: process.env.NODE_ENV === "production",
   },
 });

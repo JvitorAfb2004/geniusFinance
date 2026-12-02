@@ -22,15 +22,20 @@ idempotente.
 
 ## Produção (VPS)
 
+O deploy recomendado é via Dockerfile no Easypanel. Passo a passo completo em
+[`docs/DEPLOY_EASYPANEL.md`](docs/DEPLOY_EASYPANEL.md).
+
 ```bash
 npm install
 npm run build
 npm run start          # react-router-serve em build/server/index.js
 ```
 
-O `.env` é carregado automaticamente por `app/db/index.server.ts`. Anexos são
-gravados em `uploads/` (configurável por `UPLOAD_DIR`), então produção exige
-runtime Node com volume persistente — não Cloudflare Workers.
+A imagem Docker roda `npm run db:migrate` na subida (desativável com
+`RUN_MIGRATIONS=false`). O `.env` é carregado automaticamente por
+`app/db/index.server.ts`. Anexos são gravados em `uploads/` (configurável por
+`UPLOAD_DIR`), então produção exige runtime Node com volume persistente —
+não Cloudflare Workers.
 
 ## Comandos
 

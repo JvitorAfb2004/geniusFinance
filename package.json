@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
     "dev": "react-router dev --port=3000 --host=0.0.0.0",
     "build": "react-router build",
     "start": "react-router-serve build/server/index.js",

@@ -1,0 +1,17 @@
+node_modules
+build
+dist
+coverage
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+uploads
+test-results
+playwright-report
+docs
+tests
+TELA
+*.log
+.DS_Store
