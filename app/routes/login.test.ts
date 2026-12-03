@@ -14,12 +14,14 @@ vi.mock("~/db/index.server", () => ({
   db: {
     select: vi.fn(),
     insert: vi.fn(),
+    transaction: vi.fn(),
   },
 }));
 
 describe("routes/login SSR handlers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(db.transaction).mockImplementation(async (callback: any) => callback(db));
   });
 
   describe("loader", () => {
@@ -144,7 +146,7 @@ describe("routes/login SSR handlers", () => {
         expect(data.error).toBe("Nome completo é obrigatório.");
       });
 
-      it("validates password length >= 6", async () => {
+      it("validates password length >= 8", async () => {
         const formData = new FormData();
         formData.set("intent", "register");
         formData.set("name", "Test User");
@@ -161,7 +163,28 @@ describe("routes/login SSR handlers", () => {
         const data = await response.json();
 
         expect(response.status).toBe(400);
-        expect(data.error).toBe("A senha deve ter no mínimo 6 caracteres.");
+        expect(data.error).toBe("A senha deve ter no mínimo 8 caracteres.");
+      });
+
+      it("rejects malformed emails before querying the database", async () => {
+        const formData = new FormData();
+        formData.set("intent", "register");
+        formData.set("name", "Test User");
+        formData.set("email", "email-invalido");
+        formData.set("password", "12345678");
+        formData.set("termsAccepted", "true");
+
+        const request = new Request("http://localhost:3000/login", {
+          method: "POST",
+          body: formData,
+        });
+
+        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
+        const data = await response.json();
+
+        expect(response.status).toBe(400);
+        expect(data.error).toBe("Informe um email válido.");
+        expect(db.select).not.toHaveBeenCalled();
       });
 
       it("checks if email already exists", async () => {
@@ -174,7 +197,7 @@ describe("routes/login SSR handlers", () => {
         formData.set("intent", "register");
         formData.set("name", "Test User");
         formData.set("email", "existing@example.com");
-        formData.set("password", "123456");
+        formData.set("password", "12345678");
         formData.set("termsAccepted", "true");
 
         const request = new Request("http://localhost:3000/login", {

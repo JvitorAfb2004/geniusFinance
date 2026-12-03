@@ -9,7 +9,8 @@ sempre que a estrutura mudar no mesmo PR.
 - **Produção:** `npm run start` (`react-router-serve`). O `.env` é carregado por
   `app/db/index.server.ts` via `dotenv/config`.
 - **Banco:** PostgreSQL + Drizzle ORM (`app/db/schema/*`). Schema aplicado com
-  `npx drizzle-kit push`.
+  `npm run db:migrate` (migrações em `drizzle/`); `npx drizzle-kit push` apenas
+  para desenvolvimento local.
 - **Auth:** e-mail/senha com hash bcrypt; sessão em cookie HttpOnly (`__session`).
   Não há Firebase.
 
@@ -23,8 +24,9 @@ sempre que a estrutura mudar no mesmo PR.
 | `npm run start` | Sobe o build de produção. |
 | `npm run lint` | `tsc --noEmit`. |
 | `npm test` | Vitest (unitários). |
-| `npx playwright test` | E2E (Playwright/Chromium). |
-| `npx drizzle-kit push` | Aplica o schema Drizzle no `DATABASE_URL`. |
+| `npm run db:migrate` | Aplica migrações SQL pendentes (produção/CI). |
+| `npx playwright test` | E2E + Axe (Playwright/Chromium; sobe build de produção). |
+| `npx drizzle-kit push` | Aplica o schema direto no `DATABASE_URL` (dev). |
 
 ## Estrutura
 
@@ -35,7 +37,8 @@ app/
   routes/           rotas React Router (loaders/actions + páginas)
   components/       UI (views, modais, tabelas)
   hooks/useFinance.tsx  provider global: snapshot do escopo ativo + mutações via /api/finance
-  lib/              utilitários puros (datas, DRE, cálculo, validações)
+  components/Toast.tsx  feedback global (sucesso/erro/info) com role=alert/status
+  lib/              utilitários puros (datas, DRE, cálculo, validação, upload)
   types.ts          contratos de domínio compartilhados
 scripts/            setup e testes auxiliares
 tests/e2e/          Playwright

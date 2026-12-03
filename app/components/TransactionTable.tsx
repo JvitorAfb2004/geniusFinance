@@ -55,7 +55,7 @@ export function TransactionTable({
   forceFilter?: 'ALL' | 'INCOME' | 'EXPENSE';
   fixedOnly?: boolean;
 }) {
-  const { transactions, activeContext, activeScope, accounts, selectedMonth, registerPayment, deleteTransaction, updateTransaction, categories, tags } = useFinance();
+  const { transactions, activeContext, activeScope, accounts, selectedMonth, registerPayment, deleteTransaction, updateTransaction, categories, tags, loading } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | undefined>(undefined);
   const [moveTx, setMoveTx] = useState<Transaction | undefined>(undefined);
@@ -114,6 +114,18 @@ export function TransactionTable({
       return sortDir === 'asc' ? cmp : -cmp;
     });
 
+  const hasActiveFilters =
+    filterType !== 'ALL' ||
+    Boolean(searchTerm.trim()) ||
+    Boolean(categoryFilterId) ||
+    statusFilter !== 'ALL' ||
+    fixedOnly;
+  const emptyMessage = loading
+    ? 'Carregando lançamentos...'
+    : hasActiveFilters
+      ? 'Nenhum resultado para os filtros selecionados.'
+      : 'Nenhum lançamento neste mês.';
+
   const handleEdit = (tx: Transaction) => {
     setEditingTx(tx);
     setIsModalOpen(true);
@@ -122,8 +134,9 @@ export function TransactionTable({
   const handleMoveToNextMonth = (tx: Transaction) => {
     const currentDate = parseISO(tx.date);
     const nextMonthDate = addMonths(currentDate, 1);
+    if (!window.confirm(`Mover "${tx.title}" para ${format(nextMonthDate, 'MM/yyyy')}?`)) return;
     const newDate = format(nextMonthDate, 'yyyy-MM-dd');
-    updateTransaction(tx.id, { date: newDate });
+    void updateTransaction(tx.id, { date: newDate }).catch(() => {});
   };
 
   const getCategoryName = (catId?: string) => {
@@ -199,7 +212,7 @@ export function TransactionTable({
             onChange={(e) => setCategoryFilterId(e.target.value)}
           >
             <option value="">Categorias</option>
-            {categories
+            {[...categories]
               .sort((a, b) => a.order - b.order)
               .map((cat) => (
                 <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -241,7 +254,7 @@ export function TransactionTable({
             {visibleTransactions.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-12 text-center text-slate-500">
-                  <span className="text-slate-400">Nenhum lançamento encontrado.</span>
+                  <span className="text-slate-400">{emptyMessage}</span>
                 </td>
               </tr>
             ) : visibleTransactions.map((tx) => (
@@ -348,7 +361,7 @@ export function TransactionTable({
       <div className="md:hidden flex-1 overflow-y-auto pb-2">
         {visibleTransactions.length === 0 ? (
           <div className="py-12 text-center">
-            <span className="text-[#9aa1ac] text-sm">Nenhum lançamento encontrado.</span>
+            <span className="text-[#9aa1ac] text-sm">{emptyMessage}</span>
           </div>
         ) : (
           <div className="flex flex-col gap-3 py-3">
@@ -424,7 +437,7 @@ export function TransactionTable({
       {quickPayment && (
         <PaymentQuickDialog
           tx={quickPayment}
-          onConfirm={(amount, date) => { void registerPayment(quickPayment.id, { amount, date }); }}
+          onConfirm={async (amount, date) => { await registerPayment(quickPayment.id, { amount, date }); }}
           onClose={() => setQuickPayment(null)}
         />
       )}
@@ -437,7 +450,7 @@ export function TransactionTable({
           message={`Deseja excluir "${confirmDelete.tx.title}"? Esta acao nao pode ser desfeita.`}
           confirmLabel="Excluir"
           variant="danger"
-          onConfirm={() => { deleteTransaction(confirmDelete.tx.id); setConfirmDelete(null); }}
+          onConfirm={() => { void deleteTransaction(confirmDelete.tx.id).catch(() => {}); setConfirmDelete(null); }}
           onCancel={() => setConfirmDelete(null)}
         />
       )}
@@ -449,8 +462,9 @@ export function TransactionTable({
           confirmLabel="Este e proximos"
           cancelLabel="Apenas este"
           variant="warning"
-          onConfirm={() => { deleteTransaction(confirmDelete.tx.id, true); setConfirmDelete(null); }}
-          onCancel={() => { deleteTransaction(confirmDelete.tx.id, false); setConfirmDelete(null); }}
+          onConfirm={() => { void deleteTransaction(confirmDelete.tx.id, true).catch(() => {}); setConfirmDelete(null); }}
+          onCancel={() => { void deleteTransaction(confirmDelete.tx.id, false).catch(() => {}); setConfirmDelete(null); }}
+          onDismiss={() => setConfirmDelete(null)}
         />
       )}
 
@@ -462,9 +476,10 @@ export function TransactionTable({
           cancelLabel="Apenas esta parcela"
           extraLabel="Todas as parcelas"
           variant="warning"
-          onConfirm={() => { deleteTransaction(confirmDelete.tx.id, true); setConfirmDelete(null); }}
-          onCancel={() => { deleteTransaction(confirmDelete.tx.id, false); setConfirmDelete(null); }}
-          onExtra={() => { deleteTransaction(confirmDelete.tx.id, 'ALL'); setConfirmDelete(null); }}
+          onConfirm={() => { void deleteTransaction(confirmDelete.tx.id, true).catch(() => {}); setConfirmDelete(null); }}
+          onCancel={() => { void deleteTransaction(confirmDelete.tx.id, false).catch(() => {}); setConfirmDelete(null); }}
+          onExtra={() => { void deleteTransaction(confirmDelete.tx.id, 'ALL').catch(() => {}); setConfirmDelete(null); }}
+          onDismiss={() => setConfirmDelete(null)}
         />
       )}
     </div>

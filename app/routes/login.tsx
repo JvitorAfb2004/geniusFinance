@@ -17,6 +17,8 @@ import LegalModal from "~/components/LegalModal";
 import { TERMOS_DE_USO } from "~/lib/termos-de-uso";
 import { POLITICA_PRIVACIDADE } from "~/lib/politica-privacidade";
 import { getLoginRedirectPath } from "~/lib/authRedirect";
+import { isValidEmail } from "~/lib/validation";
+import { isUniqueViolation } from "~/lib/errors";
 
 const TERMS_KEY = "gh_terms_accepted";
 
@@ -82,9 +84,16 @@ export async function action({ request }: ActionFunctionArgs) {
       );
     }
 
-    if (!password || password.length < 6) {
+    if (!isValidEmail(email)) {
       return Response.json(
-        { error: "A senha deve ter no mínimo 6 caracteres." },
+        { error: "Informe um email válido." },
+        { status: 400 }
+      );
+    }
+
+    if (!password || password.length < 8) {
+      return Response.json(
+        { error: "A senha deve ter no mínimo 8 caracteres." },
         { status: 400 }
       );
     }
@@ -104,32 +113,44 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const passwordHash = await hashPassword(password);
 
-    const [newUser] = await db
-      .insert(users)
-      .values({
-        name,
-        email,
-        passwordHash,
-        role: "user",
-      })
-      .returning();
+    try {
+      const newUser = await db.transaction(async (tx) => {
+        const [createdUser] = await tx
+          .insert(users)
+          .values({
+            name,
+            email,
+            passwordHash,
+            role: "user",
+          })
+          .returning();
 
-    const [account] = await db
-      .insert(accounts)
-      .values({
-        name: "Pessoal",
-        type: "PERSONAL",
-        ownerId: newUser.id,
-      })
-      .returning();
+        const [account] = await tx
+          .insert(accounts)
+          .values({
+            name: "Pessoal",
+            type: "PERSONAL",
+            ownerId: createdUser.id,
+          })
+          .returning();
 
-    await db.insert(accountMembers).values({
-      accountId: account.id,
-      userId: newUser.id,
-      role: "owner",
-    });
+        await tx.insert(accountMembers).values({
+          accountId: account.id,
+          userId: createdUser.id,
+          role: "owner",
+        });
 
-    return createUserSession(newUser.id, redirectPath);
+        return createdUser;
+      });
+
+      return createUserSession(newUser.id, redirectPath);
+    } catch (error) {
+      // Concurrent registrations can pass the pre-check and hit the unique index.
+      if (isUniqueViolation(error)) {
+        return Response.json({ error: "Este email já está em uso." }, { status: 400 });
+      }
+      throw error;
+    }
   }
 
   return Response.json({ error: "Ação inválida." }, { status: 400 });

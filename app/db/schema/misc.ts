@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, numeric, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, numeric, pgTable, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import { users } from "./users";
 import type { ProjectKanbanColumn } from "../../types";
@@ -167,18 +167,25 @@ export const partners = pgTable("partners", {
 export type PartnerSelect = typeof partners.$inferSelect;
 export type PartnerInsert = typeof partners.$inferInsert;
 
-export const commissions = pgTable("commissions", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
-  partnerId: uuid("partner_id").references(() => partners.id, { onDelete: "set null" }),
-  serviceId: uuid("service_id").references(() => financialServices.id, { onDelete: "set null" }),
-  transactionRef: varchar("transaction_ref", { length: 128 }),
-  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
-  status: varchar("status", { length: 20 }).default("GENERATED").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+export const commissions = pgTable(
+  "commissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    partnerId: uuid("partner_id").references(() => partners.id, { onDelete: "set null" }),
+    serviceId: uuid("service_id").references(() => financialServices.id, { onDelete: "set null" }),
+    transactionRef: varchar("transaction_ref", { length: 128 }),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    status: varchar("status", { length: 20 }).default("GENERATED").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    // One commission per paid transaction, even under concurrent requests.
+    uniqueIndex("commissions_transaction_ref_idx").on(table.transactionRef),
+  ],
+);
 
 export type CommissionSelect = typeof commissions.$inferSelect;
 export type CommissionInsert = typeof commissions.$inferInsert;

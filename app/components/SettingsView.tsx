@@ -19,7 +19,7 @@ export function SettingsView() {
     signOut, addCategory, updateCategory, deleteCategory,
     addTag, deleteTag, updateTag,
     addLeadOption, updateLeadOption, deleteLeadOption,
-    createAccount, deleteAccount, migrateToAccount, inviteMember, acceptInvite, cancelInvite, updateAccountSettings,
+    createAccount, deleteAccount, migrateToAccount, inviteMember, acceptInvite, cancelInvite, updateAccountSettings, notify,
   } = useFinance();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('geral');
@@ -86,7 +86,10 @@ export function SettingsView() {
 
   const handleExportCSV = () => {
     const contextTxs = transactions.filter((t) => t.context === activeContext);
-    if (contextTxs.length === 0) return alert('Nenhuma transação para exportar neste contexto.');
+    if (contextTxs.length === 0) {
+      notify('Nenhuma transação para exportar neste contexto.', 'info');
+      return;
+    }
 
     const headers = ['Data', 'Tipo', 'Descrição', 'Valor', 'Status', 'Recorrência'];
     const csvContent = contextTxs.map((t) => {
@@ -105,6 +108,8 @@ export function SettingsView() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify(`${contextTxs.length} transações exportadas.`, 'success');
   };
 
   const handleAddOption = async () => {

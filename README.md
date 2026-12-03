@@ -42,6 +42,7 @@ não Cloudflare Workers.
 | Comando | Descrição |
 |---|---|
 | `npm run setup` | Setup completo e idempotente. |
+| `npm run db:migrate` | Aplica as migrações SQL pendentes (`drizzle/`). |
 | `npm run dev` | Servidor de desenvolvimento. |
 | `npm run build` | Build de produção (client + SSR). |
 | `npm run start` | Sobe o build de produção. |
@@ -53,7 +54,8 @@ não Cloudflare Workers.
 ## Mapa do projeto
 
 Consulte [`docs/FEATURE_MAP.md`](docs/FEATURE_MAP.md) para módulos, rotas,
-comandos e seletores de UI.
+comandos e seletores de UI, e [`docs/QA_CHECKLIST.md`](docs/QA_CHECKLIST.md)
+para a matriz de estados, segurança e checklist de release.
 
 ## Agente financeiro (DeepSeek)
 

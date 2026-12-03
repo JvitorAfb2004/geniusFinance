@@ -10,10 +10,12 @@ const CAT_LABELS: Record<string, string> = { SAVINGS: 'Reserva', INVESTMENT: 'In
 const CAT_COLORS = ['#4fb8b2', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
 
 export default function GoalsView() {
-  const { goals, addGoal, updateGoal, deleteGoal } = useFinance();
+  const { goals, addGoal, updateGoal, deleteGoal, notify } = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', targetAmount: '', currentAmount: '', deadline: '', category: 'SAVINGS' as FinancialGoal['category'], color: '#4fb8b2' });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function resetForm() {
     setForm({ name: '', targetAmount: '', currentAmount: '', deadline: '', category: 'SAVINGS', color: '#4fb8b2' });
@@ -34,20 +36,57 @@ export default function GoalsView() {
     setShowForm(true);
   }
 
-  async function handleSubmit() {
-    if (!form.name || !form.targetAmount || !form.deadline) return;
-    if (editingGoalId) {
-      await updateGoal(editingGoalId, {
-        name: form.name, targetAmount: parseFloat(form.targetAmount), currentAmount: parseFloat(form.currentAmount) || 0,
-        deadline: form.deadline, category: form.category, color: form.color,
-      });
-    } else {
-      await addGoal({
-        name: form.name, targetAmount: parseFloat(form.targetAmount), currentAmount: parseFloat(form.currentAmount) || 0,
-        deadline: form.deadline, category: form.category, color: form.color,
-      });
+  async function handleSubmit(event?: React.FormEvent) {
+    event?.preventDefault();
+    setError(null);
+    if (!form.name.trim()) {
+      setError('Informe o nome da meta.');
+      return;
     }
-    resetForm();
+    const targetAmount = parseFloat(form.targetAmount);
+    if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
+      setError('Informe um valor alvo maior que zero.');
+      return;
+    }
+    const currentAmount = form.currentAmount ? parseFloat(form.currentAmount) : 0;
+    if (!Number.isFinite(currentAmount) || currentAmount < 0) {
+      setError('O valor atual não pode ser negativo.');
+      return;
+    }
+    if (!form.deadline) {
+      setError('Informe o prazo da meta.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: form.name.trim(), targetAmount, currentAmount,
+        deadline: form.deadline, category: form.category, color: form.color,
+      };
+      if (editingGoalId) {
+        await updateGoal(editingGoalId, payload);
+        notify('Meta atualizada.', 'success');
+      } else {
+        await addGoal(payload);
+        notify('Meta criada.', 'success');
+      }
+      resetForm();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Não foi possível salvar a meta.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!window.confirm('Excluir esta meta? Esta ação não pode ser desfeita.')) return;
+    try {
+      await deleteGoal(id);
+      notify('Meta excluída.', 'success');
+    } catch {
+      // The provider already surfaced the error toast.
+    }
   }
 
   return (
@@ -61,8 +100,11 @@ export default function GoalsView() {
       </div>
 
       {showForm && (
-        <div className="clay p-5 space-y-3">
+        <form onSubmit={(event) => void handleSubmit(event)} className="clay p-5 space-y-3">
           <h3 className="text-base font-bold text-slate-800">{editingGoalId ? 'Editar Meta' : 'Nova Meta'}</h3>
+          {error && (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <input placeholder="Nome da meta" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
             <input type="number" placeholder="Valor alvo (R$)" value={form.targetAmount} onChange={(e) => setForm((f) => ({ ...f, targetAmount: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
@@ -74,10 +116,10 @@ export default function GoalsView() {
               {Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <div className="flex gap-1.5">{CAT_COLORS.map((c) => <button key={c} onClick={() => setForm((f) => ({ ...f, color: c }))} className={`w-6 h-6 rounded-full border-2 cursor-pointer ${form.color === c ? 'border-slate-800 scale-125' : 'border-transparent'}`} style={{ backgroundColor: c }} />)}</div>
-            <button onClick={handleSubmit} className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer"><Check className="w-4 h-4" /></button>
-            <button onClick={resetForm} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><X className="w-5 h-5" /></button>
+            <button type="submit" disabled={saving} aria-label="Salvar meta" className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer disabled:opacity-50"><Check className="w-4 h-4" /></button>
+            <button type="button" onClick={resetForm} disabled={saving} aria-label="Cancelar meta" className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"><X className="w-5 h-5" /></button>
           </div>
-        </div>
+        </form>
       )}
 
       {goals.length === 0 && !showForm && (
@@ -100,8 +142,8 @@ export default function GoalsView() {
                   <span className="text-xs text-slate-500">{CAT_LABELS[g.category]} • {daysLeft} dias restantes</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => startEdit(g)} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><Pencil className="w-4 h-4" /></button>
-                  <button onClick={() => deleteGoal(g.id)} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                  <button onClick={() => startEdit(g)} aria-label={`Editar meta ${g.name}`} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><Pencil className="w-4 h-4" /></button>
+                  <button onClick={() => void handleDelete(g.id)} aria-label={`Excluir meta ${g.name}`} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
               <div>

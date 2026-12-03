@@ -372,9 +372,22 @@ export interface Transaction {
   updatedAt: string;
 }
 
+export type ToastType = 'success' | 'error' | 'info';
+
+export interface ToastMessage {
+  id: number;
+  message: string;
+  type: ToastType;
+}
+
 export interface FinanceContextState {
   user: AppUser | null;
   loading: boolean;
+  loadError: string | null;
+  retryLoad: () => Promise<void>;
+  toast: ToastMessage | null;
+  notify: (message: string, type?: ToastType) => void;
+  dismissToast: () => void;
   signInWithGoogle: () => Promise<void>;
   signOut: () => void;
 

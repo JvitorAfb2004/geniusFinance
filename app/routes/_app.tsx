@@ -14,7 +14,7 @@ import { cn } from "~/lib/utils";
 import { FinanceAIAssistant } from "~/components/FinanceAIAssistant";
 import { logout, requireUserId } from "~/services/auth-direct.server";
 import { getUserAndAccounts } from "~/services/finance-db.server";
-import { commitSession, getSession } from "~/services/session.server";
+import { getSession } from "~/services/session.server";
 import type { ActiveScope } from "~/types";
 
 const DASHBOARD_VALUES_KEY = "dashboard_values_visible";
@@ -48,27 +48,6 @@ export async function action({ request }: ActionFunctionArgs) {
 
   if (intent === "logout") {
     return logout(request);
-  }
-
-  if (intent === "switch-scope") {
-    const rawScope = String(formData.get("scope") || "");
-    try {
-      const parsedScope = JSON.parse(rawScope) as ActiveScope;
-      const cookieHeader = request.headers.get("Cookie");
-      const session = await getSession(cookieHeader);
-      session.set("activeScope", parsedScope);
-
-      return Response.json(
-        { ok: true, activeScope: parsedScope },
-        {
-          headers: {
-            "Set-Cookie": await commitSession(session),
-          },
-        }
-      );
-    } catch {
-      return Response.json({ error: "Escopo inválido" }, { status: 400 });
-    }
   }
 
   return Response.json({ error: "Ação não reconhecida" }, { status: 400 });
@@ -148,7 +127,7 @@ function ScopeBadge() {
 
 export default function AppLayout() {
   const loaderData = useLoaderData<typeof loader>();
-  const { user, loading, pendingInvites, activeScope } = useFinance();
+  const { user, loading, loadError, retryLoad, pendingInvites, activeScope } = useFinance();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -310,7 +289,34 @@ export default function AppLayout() {
           dashboardValuesVisible={dashboardValuesVisible}
           onToggleDashboardValues={handleToggleDashboardValues}
         />
-        <main className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 pb-24 lg:pb-8 flex flex-col gap-6 bg-white">
+        {loading && loaderData?.user && (
+          <div className="h-0.5 w-full overflow-hidden bg-primary/10" role="status" aria-label="Atualizando dados">
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+          </div>
+        )}
+        {loadError && (
+          <div
+            role="alert"
+            className="mx-5 mt-4 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 sm:mx-8 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p className="font-semibold">Não foi possível carregar seus dados.</p>
+              <p className="mt-0.5 text-rose-800">{loadError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void retryLoad()}
+              disabled={loading}
+              className="shrink-0 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-sm font-semibold text-rose-800 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? "Tentando..." : "Tentar novamente"}
+            </button>
+          </div>
+        )}
+        <main
+          aria-busy={loading}
+          className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 pb-24 lg:pb-8 flex flex-col gap-6 bg-white"
+        >
           <Outlet context={{ dashboardValuesVisible, activeScope: loaderData.activeScope }} />
         </main>
       </div>

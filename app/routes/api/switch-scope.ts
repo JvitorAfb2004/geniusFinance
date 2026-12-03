@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { requireAuth } from "~/lib/api-helpers.server";
-import { resolveAccountId } from "~/services/finance-repo.server";
+import { listUserAccounts, resolveAccountId } from "~/services/finance-repo.server";
 import { commitSession, getSession } from "~/services/session.server";
 import type { ActiveScope } from "~/types";
 
@@ -16,11 +16,15 @@ export async function action({ request }: ActionFunctionArgs) {
       scope = { type: "PERSONAL", userId: user.uid };
     } else if (body.scope.type === "ACCOUNT" && body.scope.accountId) {
       await resolveAccountId(user.uid, { scopeType: "ACCOUNT", accountId: body.scope.accountId });
+      // Never trust role/name from the client: they are rendered in the UI and
+      // gate owner-only screens.
+      const account = (await listUserAccounts(user.uid)).find((item) => item.id === body.scope?.accountId);
+      if (!account) return Response.json({ error: "sem acesso a esta conta" }, { status: 403 });
       scope = {
         type: "ACCOUNT",
-        accountId: body.scope.accountId,
-        accountName: body.scope.accountName || body.scope.accountId,
-        role: body.scope.role === "owner" || body.scope.role === "admin" ? body.scope.role : "member",
+        accountId: account.id,
+        accountName: account.name,
+        role: account.memberRole ?? "member",
       };
     } else {
       return Response.json({ error: "escopo inválido" }, { status: 400 });

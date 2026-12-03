@@ -100,6 +100,36 @@ export async function addBillingHistory(entry: Record<string, unknown>): Promise
   return row.id;
 }
 
+export async function isWebhookEventProcessed(eventId: string): Promise<boolean> {
+  if (!eventId) return false;
+  const [row] = await db
+    .select({ id: processedWebhookEvents.id })
+    .from(processedWebhookEvents)
+    .where(eq(processedWebhookEvents.id, eventId))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Applies the subscription change and its billing entry atomically. */
+export async function applySubscriptionEvent(
+  email: string,
+  data: Record<string, unknown>,
+  billingEntry: Record<string, unknown>,
+): Promise<void> {
+  const normalized = email.toLowerCase().trim();
+  const values = toValues(data);
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(subscriptions)
+      .values({ userEmail: normalized, ...values })
+      .onConflictDoUpdate({ target: subscriptions.userEmail, set: values });
+    await tx.insert(billingHistory).values({
+      data: billingEntry,
+      createdAt: toDate(billingEntry.createdAt) ?? new Date(),
+    });
+  });
+}
+
 export async function markWebhookEventProcessed(eventId: string): Promise<boolean> {
   if (!eventId) return false;
   const inserted = await db

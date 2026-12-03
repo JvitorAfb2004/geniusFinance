@@ -4,12 +4,43 @@ import {
   Account, AccountInvite, AccountMember, AccountRole, ActiveScope, AppUser, Budget, Category,
   ContextType, DRESection, DocTemplate, FinanceContextState, FinancialGoal, GeneratedDocument,
   Lead, LeadOption, MonthlyClosing, Project, ProjectKanbanColumn, ProjectKanbanSettings,
-  SalesTarget, ServiceType, SpendingLimit, Supplier, Tag, Task, Transaction, ViewType,
+  SalesTarget, ServiceType, SpendingLimit, Supplier, Tag, Task, ToastMessage, ToastType, Transaction, ViewType,
 } from '../types';
 import { getEffectiveStatus } from '../lib/transactionActions';
 import { normalizeProjectKanbanSettings } from '../lib/projectKanbanColumns';
+import { getProtectedLoginPath } from '../lib/authRedirect';
+import { Toast } from '../components/Toast';
 
 const ACTIVE_SCOPE_KEY = 'gh_active_scope';
+const REQUEST_TIMEOUT_MS = 20_000;
+
+class FinanceRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'FinanceRequestError';
+    this.status = status;
+  }
+}
+
+async function responseError(response: Response, fallback: string): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  return body?.error || fallback;
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return 'O servidor demorou para responder. Tente novamente.';
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return 'Não foi possível conectar ao servidor.';
+}
+
+function redirectToLogin() {
+  if (typeof window === 'undefined') return;
+  window.location.assign(getProtectedLoginPath(window.location.pathname, window.location.search));
+}
 
 function loadSavedScope(): ActiveScope | null {
   try {
@@ -75,6 +106,8 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
     initialUser ? { uid: initialUser.id, email: initialUser.email, displayName: initialUser.name, photoURL: null } : null
   );
   const [loading, setLoading] = useState(() => Boolean(initialUser));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -121,6 +154,18 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
   const activeScopeRef = useRef(activeScope);
   useEffect(() => { activeScopeRef.current = activeScope; }, [activeScope]);
 
+  const notify = useCallback((message: string, type: ToastType = 'info') => {
+    setToast({ id: Date.now() + Math.random(), message, type });
+  }, []);
+
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), toast.type === 'error' ? 8_000 : 5_000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
   const applyBootstrap = useCallback((data: BootstrapData) => {
     setUser(data.user);
     setAccounts(data.accounts);
@@ -147,9 +192,21 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
 
   const fetchBootstrap = useCallback(async (scope: ActiveScope): Promise<void> => {
     const params = new URLSearchParams(scopeParams(scope));
-    const response = await fetch(`/api/finance?${params.toString()}`);
-    if (!response.ok) throw new Error(`Falha ao carregar dados (${response.status})`);
-    const json = await response.json();
+    const response = await fetch(`/api/finance?${params.toString()}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 401) {
+      redirectToLogin();
+      throw new FinanceRequestError('Sua sessão expirou. Entre novamente.', 401);
+    }
+    if (!response.ok) {
+      throw new FinanceRequestError(
+        await responseError(response, `Não foi possível carregar os dados (HTTP ${response.status}).`),
+        response.status,
+      );
+    }
+    const json = await response.json().catch(() => null);
+    if (!json?.data) throw new FinanceRequestError('Resposta inválida do servidor.', 502);
     applyBootstrap(json.data as BootstrapData);
   }, [applyBootstrap]);
 
@@ -162,14 +219,33 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
     }
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     fetchBootstrap(activeScope)
-      .catch(async () => {
-        // Saved ACCOUNT scope may no longer be accessible: fall back to personal.
+      .catch(async (error) => {
         if (cancelled) return;
-        const personal: ActiveScope = { type: 'PERSONAL', userId: activeScopeRef.current.type === 'PERSONAL' ? activeScopeRef.current.userId : user.uid };
-        saveScope(personal);
-        setActiveScopeState(personal);
-        try { await fetchBootstrap(personal); } catch {}
+        if (error instanceof FinanceRequestError && error.status === 401) return;
+
+        // Only a scope that the user lost access to falls back to personal.
+        // Any other failure must surface as an error instead of an empty dashboard.
+        if (error instanceof FinanceRequestError && error.status === 403 && activeScopeRef.current.type === 'ACCOUNT') {
+          const personal: ActiveScope = { type: 'PERSONAL', userId: user.uid };
+          saveScope(personal);
+          setActiveScopeState(personal);
+          notify('Você não tem mais acesso à conta selecionada. Exibindo o perfil Pessoal.', 'info');
+          try {
+            await fetchBootstrap(personal);
+            return;
+          } catch (fallbackError) {
+            const message = errorMessage(fallbackError);
+            setLoadError(message);
+            notify(message, 'error');
+            return;
+          }
+        }
+
+        const message = errorMessage(error);
+        setLoadError(message);
+        notify(message, 'error');
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -182,9 +258,19 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...scopeParams(scope), ...body }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const json = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
-    if (!response.ok || !json.ok) throw new Error(json.error || `Erro ${response.status}`);
+    if (response.status === 401) {
+      redirectToLogin();
+      throw new FinanceRequestError('Sua sessão expirou. Entre novamente.', 401);
+    }
+    const json = (await response.json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: string } | null;
+    if (!response.ok || !json?.ok) {
+      throw new FinanceRequestError(
+        json?.error || `Não foi possível concluir a operação (HTTP ${response.status}).`,
+        response.status,
+      );
+    }
     return json.data;
   }, []);
 
@@ -193,10 +279,21 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
   }, [fetchBootstrap]);
 
   const mutate = useCallback(async (body: Record<string, unknown>): Promise<unknown> => {
-    const data = await post(body);
-    await refresh();
-    return data;
-  }, [post, refresh]);
+    try {
+      const data = await post(body);
+      try {
+        await refresh();
+      } catch {
+        notify('A alteração foi salva, mas a tela não pôde ser atualizada. Recarregue a página.', 'error');
+      }
+      return data;
+    } catch (error) {
+      if (!(error instanceof FinanceRequestError && error.status === 401)) {
+        notify(errorMessage(error), 'error');
+      }
+      throw error;
+    }
+  }, [post, refresh, notify]);
 
   const setActiveScope = useCallback((scope: ActiveScope) => {
     const normalized: ActiveScope = scope.type === 'PERSONAL' ? { type: 'PERSONAL', userId: user?.uid ?? scope.userId } : scope;
@@ -209,8 +306,33 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scope: normalized }),
-    }).catch(() => {});
-  }, [user?.uid]);
+    })
+      .then(async (response) => {
+        if (response.status === 401) {
+          redirectToLogin();
+          return;
+        }
+        if (!response.ok) {
+          notify(await responseError(response, 'Não foi possível sincronizar o escopo ativo.'), 'error');
+        }
+      })
+      .catch(() => notify('Não foi possível sincronizar o escopo ativo. Recarregue a página.', 'error'));
+  }, [user?.uid, notify]);
+
+  const retryLoad = useCallback(async (): Promise<void> => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      await fetchBootstrap(activeScopeRef.current);
+    } catch (error) {
+      if (error instanceof FinanceRequestError && error.status === 401) return;
+      const message = errorMessage(error);
+      setLoadError(message);
+      notify(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchBootstrap, notify]);
 
   /* ---------------- Transactions ---------------- */
 
@@ -245,9 +367,7 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
       }
       return;
     }
-    if (tx.groupId) {
-      await updateTransaction(id, { status: tx.status === 'PAID' ? 'PENDING' : 'PAID' });
-    }
+    await updateTransaction(id, { status: tx.status === 'PAID' ? 'PENDING' : 'PAID' });
   };
 
   const registerPayment = async (id: string, payment: { amount: number; date: string }) => {
@@ -440,11 +560,20 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
     const params = new URLSearchParams(scopeParams(scope));
     params.set('resource', 'tasks');
     params.set('projectId', projectId);
-    const response = await fetch(`/api/finance?${params.toString()}`);
-    if (!response.ok) return;
+    const response = await fetch(`/api/finance?${params.toString()}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    if (!response.ok) {
+      notify(await responseError(response, 'Não foi possível carregar as tarefas do projeto.'), 'error');
+      return;
+    }
     const json = await response.json();
     if (json?.ok) setTasksMap((prev) => ({ ...prev, [projectId]: json.data as Task[] }));
-  }, []);
+  }, [notify]);
 
   const unloadTasks = useCallback((projectId: string) => {
     setTasksMap((prev) => {
@@ -522,6 +651,11 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
     <FinanceContext.Provider value={{
       user,
       loading,
+      loadError,
+      retryLoad,
+      toast,
+      notify,
+      dismissToast,
       signInWithGoogle,
       signOut,
       transactions,
@@ -612,6 +746,7 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
       deleteTask,
     }}>
       {children}
+      <Toast message={toast} onDismiss={dismissToast} />
     </FinanceContext.Provider>
   );
 }

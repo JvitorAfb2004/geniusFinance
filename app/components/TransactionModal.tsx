@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
+﻿import React, { useCallback, useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useFinance } from '../hooks/useFinance';
 import { TransactionType, TransactionStatus, Transaction, DRESection, Payment, Supplier } from '../types';
@@ -30,8 +30,10 @@ export function TransactionModal({
   initialData?: Transaction;
   onSaved?: (newId: string) => void;
 }) {
-  const { addTransaction, updateTransaction, activeContext, categories, addCategory, selectedMonth, tags, suppliers, addSupplier, activeScope, transactions, monthlyClosings } = useFinance();
+  const { addTransaction, updateTransaction, activeContext, categories, addCategory, selectedMonth, tags, suppliers, addSupplier, activeScope, transactions, monthlyClosings, notify } = useFinance();
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
   
   const [title, setTitle] = useState(initialData?.title || '');
   const [amountStr, setAmountStr] = useState(() => {
@@ -189,13 +191,19 @@ export function TransactionModal({
     }));
   }, [filteredCategories]);
 
+  const requestClose = useCallback(() => {
+    if (submitting) return;
+    if (dirty && !window.confirm('Descartar as alterações não salvas deste lançamento?')) return;
+    onClose();
+  }, [dirty, submitting, onClose]);
+
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showCalculator) onClose();
+      if (e.key === 'Escape' && !showCalculator) requestClose();
     };
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [showCalculator, onClose]);
+  }, [showCalculator, requestClose]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -356,13 +364,26 @@ export function TransactionModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     const val = getNumericAmount();
-    if (isNaN(val) || val <= 0) return alert('Valor inválido');
+    if (isNaN(val) || val <= 0) {
+      setFormError('Informe um valor maior que zero.');
+      return;
+    }
 
     if (activeScope.type === 'ACCOUNT') {
-      if (title.trim().length < 5) return alert('No modo Empresa, use uma descrição mais clara (mínimo 5 caracteres).');
-      if (!categoryId) return alert('No modo Empresa, selecione uma categoria (DRE).');
-      if (selectedTagIds.length === 0) return alert('No modo Empresa, selecione ao menos 1 tag.');
+      if (title.trim().length < 5) {
+        setFormError('No modo Empresa, use uma descrição mais clara (mínimo 5 caracteres).');
+        return;
+      }
+      if (!categoryId) {
+        setFormError('No modo Empresa, selecione uma categoria (DRE).');
+        return;
+      }
+      if (tags.length > 0 && selectedTagIds.length === 0) {
+        setFormError('No modo Empresa, selecione ao menos 1 tag.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -409,9 +430,11 @@ export function TransactionModal({
         }
       }
 
+      notify(initialData?.id ? 'Lançamento atualizado.' : 'Lançamento salvo.', 'success');
       onClose();
-    } catch {
-      // Erro tratado pelo caller
+    } catch (error) {
+      // Keep the modal open with the user's data intact so the error is recoverable.
+      setFormError(error instanceof Error ? error.message : 'Não foi possível salvar o lançamento.');
     } finally {
       setSubmitting(false);
     }
@@ -429,19 +452,22 @@ export function TransactionModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.98, y: 24 }}
         transition={{ type: 'spring', duration: 0.3 }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="transaction-modal-title"
         className="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl w-full sm:max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 flex justify-between items-center shrink-0">
           <div className="min-w-0">
-            <h3 className="text-[1.05rem] font-bold tracking-tight text-[#1a1d21]">
+            <h3 id="transaction-modal-title" className="text-[1.05rem] font-bold tracking-tight text-[#1a1d21]">
               {initialData ? 'Editar Lançamento' : 'Novo Lançamento'}
             </h3>
             <p className="text-xs text-[#9aa1ac] mt-0.5">
               {initialData ? 'Atualize os dados do lançamento' : 'Registre uma nova movimentação'}
             </p>
           </div>
-          <button onClick={onClose} aria-label="Fechar" className="w-9 h-9 shrink-0 flex items-center justify-center bg-[#f6f7f9] hover:bg-[#eef0f2] rounded-full text-[#5f6672] hover:text-[#1a1d21] transition-colors cursor-pointer">
+          <button onClick={requestClose} aria-label="Fechar" className="w-9 h-9 shrink-0 flex items-center justify-center bg-[#f6f7f9] hover:bg-[#eef0f2] rounded-full text-[#5f6672] hover:text-[#1a1d21] transition-colors cursor-pointer">
             <X className="w-4 h-4"/>
           </button>
         </div>
@@ -449,6 +475,8 @@ export function TransactionModal({
 
         <form
           onSubmit={handleSubmit}
+          onChange={() => setDirty(true)}
+          onClick={() => setDirty(true)}
           onScroll={() => setShowCalculator(false)}
           className="px-5 py-4 space-y-4 overflow-y-auto"
         >
@@ -466,6 +494,12 @@ export function TransactionModal({
               </div>
             );
           })()}
+
+          {formError && (
+            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              {formError}
+            </div>
+          )}
 
           <div className="sm:grid sm:grid-cols-2 sm:gap-x-6 sm:items-start space-y-4 sm:space-y-0">
           <div className="space-y-1.5">
@@ -534,7 +568,7 @@ export function TransactionModal({
 
           {/* Par Categoria | Tags */}
           <div className="sm:grid sm:grid-cols-2 sm:gap-x-6 sm:items-start space-y-4 sm:space-y-0">
-          {categories.length > 0 && (
+          {(categories.length > 0 || activeScope.type === 'ACCOUNT') && (
             <div className="space-y-1.5">
               <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Categoria (DRE)</label>
               <div className="relative">
@@ -716,10 +750,12 @@ Sugestão pela descrição: <strong className="text-[#1a1d21]">{suggestedCategor
           {/* Par Descrição | Fornecedor */}
           <div className="sm:grid sm:grid-cols-2 sm:gap-x-6 sm:items-start space-y-4 sm:space-y-0">
           <div className="space-y-1.5">
-            <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Descrição</label>
+            <label htmlFor="transaction-title" className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Descrição</label>
             <input
+              id="transaction-title"
               required
               type="text"
+              autoFocus
               placeholder="Ex: Salário, Aluguel, Supermercado..."
               value={title}
               onChange={e => setTitle(e.target.value)}

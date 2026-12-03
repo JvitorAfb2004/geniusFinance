@@ -17,6 +17,11 @@ interface ParsedTx {
 let idCounter = 0;
 function nextKey() { return `import_${++idCounter}_${Date.now()}`; }
 
+function localToday(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 interface RawTx {
   title: string;
   amount: number;
@@ -144,7 +149,7 @@ export default function ImportView() {
       key: nextKey(),
       title: '',
       amount: 0,
-      date: new Date().toISOString().slice(0, 10),
+      date: localToday(),
       type: 'EXPENSE',
       status: 'PENDING',
       categoryId: '',
@@ -156,6 +161,9 @@ export default function ImportView() {
     if (!parsedTxs.length) return;
     setImporting(true);
     setImportedCount(0);
+    const failed: Array<{ tx: ParsedTx; error: string }> = [];
+    let imported = 0;
+
     for (const tx of parsedTxs) {
       try {
         const base: Omit<Transaction, 'id' | 'userId' | 'createdAt' | 'updatedAt'> = {
@@ -169,12 +177,21 @@ export default function ImportView() {
         };
         if (tx.categoryId) base.categoryId = tx.categoryId;
         await addTransaction(base);
-        setImportedCount((c) => c + 1);
-      } catch {
-        // continue
+        imported += 1;
+        setImportedCount(imported);
+      } catch (error) {
+        failed.push({ tx, error: error instanceof Error ? error.message : 'Erro ao importar.' });
       }
     }
+
     setImporting(false);
+    if (failed.length > 0) {
+      // Keep only the failed rows so the user can fix and retry them.
+      setParsedTxs(failed.map((item) => item.tx));
+      setError(`${failed.length} de ${parsedTxs.length} transações falharam. Corrija as linhas restantes e tente novamente.`);
+      return;
+    }
+
     setParsedTxs([]);
     setFileName('');
     setInputText('');
@@ -257,8 +274,15 @@ export default function ImportView() {
         </div>
       )}
 
+      {/* Partial success */}
+      {importedCount > 0 && !importing && parsedTxs.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-sm">
+          {importedCount} transações importadas. As linhas que falharam continuam abaixo para correção.
+        </div>
+      )}
+
       {/* Success */}
-      {importedCount > 0 && !importing && (
+      {importedCount > 0 && !importing && parsedTxs.length === 0 && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-emerald-700 text-sm">
           {importedCount} transações importadas com sucesso!
         </div>

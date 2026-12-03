@@ -2,37 +2,43 @@ import "dotenv/config";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
-const EMAIL = `smoke_ui_${Date.now()}@example.com`;
 const PASSWORD = "Teste123456";
 
 test.skip(!process.env.DATABASE_URL, "requer DATABASE_URL para criar/limpar usuário de teste");
 
-test.afterAll(async () => {
-  if (!process.env.DATABASE_URL) return;
+let email = "";
+
+test.afterEach(async () => {
+  if (!process.env.DATABASE_URL || !email) return;
   const sql = postgres(process.env.DATABASE_URL);
-  const users = await sql`select id from users where email = ${EMAIL}`;
+  const users = await sql`select id from users where email = ${email}`;
   for (const user of users) {
     await sql`delete from accounts where owner_id = ${user.id}`;
   }
-  await sql`delete from users where email = ${EMAIL}`;
+  await sql`delete from users where email = ${email}`;
   await sql.end();
+  email = "";
 });
 
 test("fluxo financeiro pos-Postgres renderiza e persiste", async ({ page }) => {
   test.setTimeout(120_000);
+  // Unique per attempt: Playwright retries reuse the module and would collide.
+  email = `smoke_ui_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`;
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto("/login");
+  await page.waitForLoadState("networkidle");
   const nameInput = page.getByPlaceholder("Nome completo");
-  for (let attempt = 0; attempt < 30; attempt++) {
-    await page.getByRole("button", { name: "Criar conta" }).first().click();
+  const registerToggle = page.getByRole("button", { name: "Criar conta" }).first();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await registerToggle.click();
     if (await nameInput.isVisible().catch(() => false)) break;
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(500);
   }
-  await expect(nameInput).toBeVisible({ timeout: 5_000 });
+  await expect(nameInput).toBeVisible({ timeout: 10_000 });
   await nameInput.fill("Smoke UI");
-  await page.getByPlaceholder("Email").fill(EMAIL);
+  await page.getByPlaceholder("Email").fill(email);
   await page.getByPlaceholder("Senha", { exact: true }).fill(PASSWORD);
   await page.getByPlaceholder("Confirmar senha").fill(PASSWORD);
   await page.getByRole("checkbox").check();

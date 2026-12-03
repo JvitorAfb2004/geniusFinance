@@ -11,10 +11,12 @@ import { ChevronDown, ChevronRight, Edit2, Check, X } from 'lucide-react';
 type CellEdit = { categoryId: string; month: number } | null;
 
 export default function BudgetView() {
-  const { transactions, budgets, categories, activeContext, selectedMonth, upsertBudget } = useFinance();
+  const { transactions, budgets, categories, activeContext, selectedMonth, upsertBudget, loading, notify } = useFinance();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<CellEdit>(null);
   const [editValue, setEditValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [mobileMonth, setMobileMonth] = useState(getMonth(selectedMonth));
 
   const year = selectedMonth.getFullYear();
@@ -66,11 +68,24 @@ export default function BudgetView() {
   }
 
   async function confirmEdit() {
-    if (!editing) return;
-    const value = parseFloat(editValue.replace(',', '.')) || 0;
-    await upsertBudget(editing.categoryId, value);
-    setEditing(null);
-    setEditValue('');
+    if (!editing || saving) return;
+    setError(null);
+    const value = parseFloat(editValue.replace(',', '.'));
+    if (Number.isNaN(value) || value < 0) {
+      setError('Informe um valor maior ou igual a zero.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await upsertBudget(editing.categoryId, value);
+      notify('Orçamento salvo.', 'success');
+      setEditing(null);
+      setEditValue('');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o orçamento.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -101,9 +116,20 @@ export default function BudgetView() {
   }
 
   if (categories.length === 0) {
+    if (loading) {
+      return (
+        <div className="flex items-center justify-center h-64 text-slate-500" role="status">
+          Carregando categorias...
+        </div>
+      );
+    }
     return (
-      <div className="flex items-center justify-center h-64 text-slate-500">
-        Carregando categorias...
+      <div className="clay flex h-64 flex-col items-center justify-center gap-3 px-6 text-center">
+        <p className="text-sm font-semibold text-slate-700">Nenhuma categoria cadastrada.</p>
+        <p className="text-sm text-slate-500">Crie categorias para começar a planejar seu orçamento.</p>
+        <a href="/settings" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+          Ir para Configurações
+        </a>
       </div>
     );
   }
@@ -114,6 +140,11 @@ export default function BudgetView() {
         <div>
           <h2 className="text-lg font-bold text-slate-800">Orçamento {year}</h2>
         </div>
+        {error && (
+          <p role="alert" className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            {error}
+          </p>
+        )}
 
         {/* Mobile month selector */}
         <div className="md:hidden">
@@ -206,17 +237,19 @@ export default function BudgetView() {
                               {isEditing ? (
                                 <div className="flex items-center gap-1 justify-center">
                                   <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={editValue}
                                     onChange={(e) => setEditValue(e.target.value)}
                                     onKeyDown={handleKeyDown}
-                                    className="w-24 px-2 py-1.5 border border-slate-200 focus:border-slate-800 rounded-lg text-xs text-center focus:outline-none focus:ring-4 focus:ring-slate-900/5 transition-all font-mono"
+                                    disabled={saving}
+                                    aria-label="Valor planejado"
+                                    className="w-24 px-2 py-1.5 border border-slate-200 focus:border-slate-800 rounded-lg text-xs text-center focus:outline-none focus:ring-4 focus:ring-slate-900/5 transition-all font-mono disabled:opacity-60"
                                     placeholder="0,00"
                                     autoFocus
-                                    step="0.01"
                                   />
-                                  <button onClick={confirmEdit} className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer"><Check className="w-3.5 h-3.5" /></button>
-                                  <button onClick={cancelEdit} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+                                  <button onClick={() => void confirmEdit()} disabled={saving} aria-label="Salvar valor" className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer disabled:opacity-50"><Check className="w-3.5 h-3.5" /></button>
+                                  <button onClick={cancelEdit} disabled={saving} aria-label="Cancelar edição" className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"><X className="w-3.5 h-3.5" /></button>
                                 </div>
                               ) : (
                                 <button

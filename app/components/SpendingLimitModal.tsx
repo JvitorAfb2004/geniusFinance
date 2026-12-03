@@ -13,8 +13,9 @@ export function SpendingLimitModal({
   onClose: () => void;
   initialData?: SpendingLimit;
 }) {
-  const { addSpendingLimit, updateSpendingLimit, deleteSpendingLimit, categories, activeScope } = useFinance();
+  const { addSpendingLimit, updateSpendingLimit, deleteSpendingLimit, categories, activeScope, notify } = useFinance();
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [name, setName] = useState(initialData?.name || '');
   const [amountStr, setAmountStr] = useState(() => {
@@ -86,10 +87,20 @@ export function SpendingLimitModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return alert('Informe um nome para o limite.');
-    if (selectedCategoryIds.length === 0) return alert('Selecione ao menos uma categoria.');
+    setFormError(null);
+    if (!name.trim()) {
+      setFormError('Informe um nome para o limite.');
+      return;
+    }
+    if (selectedCategoryIds.length === 0) {
+      setFormError('Selecione ao menos uma categoria.');
+      return;
+    }
     const val = getNumericAmount();
-    if (isNaN(val) || val <= 0) return alert('Valor inválido.');
+    if (isNaN(val) || val <= 0) {
+      setFormError('Informe um valor maior que zero.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -104,9 +115,10 @@ export function SpendingLimitModal({
       } else {
         await addSpendingLimit({ ...data, context });
       }
+      notify(initialData ? 'Limite atualizado.' : 'Limite criado.', 'success');
       onClose();
-    } catch {
-      // Erro tratado pelo caller
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Não foi possível salvar o limite.');
     } finally {
       setSubmitting(false);
     }
@@ -118,9 +130,10 @@ export function SpendingLimitModal({
     setSubmitting(true);
     try {
       await deleteSpendingLimit(initialData.id);
+      notify('Limite excluído.', 'success');
       onClose();
-    } catch {
-      // Erro tratado pelo caller
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Não foi possível excluir o limite.');
     } finally {
       setSubmitting(false);
     }
@@ -157,6 +170,11 @@ export function SpendingLimitModal({
         <div className="border-b border-slate-100 mx-6" />
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+          {formError && (
+            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              {formError}
+            </div>
+          )}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Nome do Limite</label>
             <input

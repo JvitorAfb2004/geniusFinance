@@ -134,7 +134,7 @@ export function LoginEmailForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
+              minLength={mode === "register" ? 8 : undefined}
               className="w-full h-12 px-4 pr-12 border border-[#e5e7eb] rounded-xl text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-[#1a1d21] transition-colors bg-white"
             />
             <button
@@ -160,7 +160,7 @@ export function LoginEmailForm({
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
-              minLength={6}
+              minLength={mode === "register" ? 8 : undefined}
               className="w-full h-12 px-4 border border-[#e5e7eb] rounded-xl text-sm text-text-primary placeholder:text-text-muted outline-none focus:border-[#1a1d21] transition-colors bg-white"
             />
           </div>

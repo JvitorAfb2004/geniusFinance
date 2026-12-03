@@ -11,7 +11,7 @@ function scopeQuery(scope: ReturnType<typeof useFinance>['activeScope']): string
 }
 
 export function TransactionAttachments({ transactionId }: { transactionId: string }) {
-  const { activeScope } = useFinance();
+  const { activeScope, notify } = useFinance();
   const [items, setItems] = useState<AttachmentRecord[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,9 +20,16 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/attachments?${query}&transactionRef=${encodeURIComponent(transactionId)}`);
-    if (!response.ok) return;
+    if (!response.ok) {
+      const json = (await response.json().catch(() => null)) as { error?: string } | null;
+      setError(json?.error || 'Não foi possível carregar os anexos.');
+      return;
+    }
     const json = await response.json();
-    if (json?.ok) setItems(json.data as AttachmentRecord[]);
+    if (json?.ok) {
+      setItems(json.data as AttachmentRecord[]);
+      setError(null);
+    }
   }, [query, transactionId]);
 
   useEffect(() => { load(); }, [load]);
@@ -38,6 +45,7 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
       const json = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
       if (!response.ok || !json.ok) throw new Error(json.error || 'Falha no upload');
       await load();
+      notify('Anexo enviado.', 'success');
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : 'Falha no upload');
     } finally {
@@ -47,8 +55,23 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
   };
 
   const remove = async (id: string) => {
-    await fetch(`/api/attachments?${query}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    await load();
+    if (!window.confirm('Remover este anexo? Esta ação não pode ser desfeita.')) return;
+    setError(null);
+    try {
+      const response = await fetch(`/api/attachments?${query}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) {
+        const json = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(json?.error || 'Não foi possível remover o anexo.');
+      }
+      await load();
+      notify('Anexo removido.', 'success');
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : 'Não foi possível remover o anexo.');
+    }
   };
 
   return (
@@ -75,7 +98,7 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
       <input
         ref={inputRef}
         type="file"
-        accept="image/*,application/pdf"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
         disabled={uploading}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -84,7 +107,7 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
         className="block w-full text-xs text-[#5f6672] file:mr-3 file:rounded-lg file:border-none file:bg-[#1a1d21] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:opacity-90 cursor-pointer"
       />
       {uploading && <p className="text-xs text-[#9aa1ac]">Enviando…</p>}
-      {error && <p className="text-xs text-rose-600">{error}</p>}
+      {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
     </div>
   );
 }

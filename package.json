@@ -19,8 +19,8 @@
     "@astryxdesign/cli": "^0.5.1",
     "@astryxdesign/core": "^0.5.1",
     "@astryxdesign/theme-neutral": "^0.5.1",
-    "@react-router/node": "^7.15.1",
-    "@react-router/serve": "^7.15.1",
+    "@react-router/node": "^7.18.7",
+    "@react-router/serve": "^7.18.7",
     "@stylexjs/stylex": "^0.19.0",
     "@tailwindcss/vite": "^4.1.14",
     "bcryptjs": "^3.0.3",
@@ -36,15 +36,19 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^7.15.1",
+    "react-router": "^7.18.7",
     "recharts": "^3.8.1",
     "remark-gfm": "^4.0.1",
     "tailwind-merge": "^3.5.0",
     "uuid": "^13.0.0"
   },
+  "overrides": {
+    "qs": "^6.17.1"
+  },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.63.0",
-    "@react-router/dev": "^7.15.1",
+    "@react-router/dev": "^7.18.7",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.20.1",
     "@types/react": "^19.2.15",

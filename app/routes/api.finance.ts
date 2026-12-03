@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { requireUserId } from "~/services/auth-direct.server";
+import { requireAuth } from "~/lib/api-helpers.server";
 import {
   acceptInviteForUser,
   archiveAccountForUser,
@@ -44,6 +44,7 @@ import {
   type ScopeInput,
 } from "~/services/finance-repo.server";
 import { isValidValidationCode, newValidationCode, normalizeValidationCode } from "~/lib/documentValidation";
+import { isPublicError } from "~/lib/errors";
 import type { AccountSettings, ProjectKanbanColumn } from "~/types";
 
 type Payload = Record<string, unknown>;
@@ -68,7 +69,10 @@ async function bootstrap(userId: string, scope: ScopeInput) {
   );
   const data = Object.fromEntries(entries);
 
-  const [accountMembers, accountInvites] = scope.scopeType === "ACCOUNT"
+  // Member and invite emails are only needed by owners/admins.
+  const role = accounts.find((account) => account.id === accountId)?.memberRole;
+  const canManageMembers = role === "owner" || role === "admin";
+  const [accountMembers, accountInvites] = scope.scopeType === "ACCOUNT" && canManageMembers
     ? await Promise.all([listAccountMembers(accountId), listAccountInvites(accountId)])
     : [[], []];
 
@@ -84,7 +88,7 @@ async function bootstrap(userId: string, scope: ScopeInput) {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const userId = await requireUserId(request);
+  const { uid: userId } = await requireAuth(request);
   const url = new URL(request.url);
   const scope = scopeFromInput(url.searchParams.get("scopeType"), url.searchParams.get("accountId"));
   const accountId = await resolveAccountId(userId, scope);
@@ -114,14 +118,14 @@ async function handleAccountAction(userId: string, intent: string, payload: Payl
     return migratePersonalBusinessData(userId, text(payload, "accountId"));
   }
   if (intent === "update_account_settings") {
-    await updateAccountSettingsForUser(text(payload, "accountId"), (payload.settings ?? {}) as Partial<AccountSettings>);
+    await updateAccountSettingsForUser(userId, text(payload, "accountId"), (payload.settings ?? {}) as Partial<AccountSettings>);
     return { ok: true };
   }
   if (intent === "invite_member") {
     const accountId = text(payload, "accountId");
     const email = text(payload, "email");
     const token = crypto.randomUUID();
-    await createInviteForAccount(accountId, email, text(payload, "role"), token, new Date(Date.now() + 7 * 86_400_000));
+    await createInviteForAccount(userId, accountId, email, text(payload, "role"), token, new Date(Date.now() + 7 * 86_400_000));
     return { ok: true };
   }
   if (intent === "accept_invite") {
@@ -129,7 +133,7 @@ async function handleAccountAction(userId: string, intent: string, payload: Payl
     return { ok: true };
   }
   if (intent === "cancel_invite") {
-    await revokeInviteForAccount(text(payload, "accountId"), text(payload, "inviteId"));
+    await revokeInviteForAccount(userId, text(payload, "accountId"), text(payload, "inviteId"));
     return { ok: true };
   }
   throw new Response(JSON.stringify({ error: `intent de conta desconhecido: ${intent}` }), { status: 400 });
@@ -240,10 +244,26 @@ async function handleFinanceAction(
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const userId = await requireUserId(request);
-  const payload = (await request.json()) as Payload;
+  const { uid: userId } = await requireAuth(request);
+
+  let payload: Payload;
+  try {
+    payload = (await request.json()) as Payload;
+  } catch {
+    return Response.json(
+      { ok: false, error: "Corpo da requisição inválido. Envie um JSON válido." },
+      { status: 400 },
+    );
+  }
+
   const resource = text(payload, "resource");
   const intent = text(payload, "intent");
+  if (!resource || !intent) {
+    return Response.json(
+      { ok: false, error: "Informe 'resource' e 'intent' na requisição." },
+      { status: 400 },
+    );
+  }
 
   try {
     if (resource === "accounts") {
@@ -256,7 +276,13 @@ export async function action({ request }: ActionFunctionArgs) {
     return Response.json({ ok: true, data });
   } catch (error) {
     if (error instanceof Response) return error;
-    const message = error instanceof Error ? error.message : "erro desconhecido";
-    return Response.json({ ok: false, error: message }, { status: 500 });
+    if (isPublicError(error)) {
+      return Response.json({ ok: false, error: error.message }, { status: error.status });
+    }
+    console.error("finance api error", { resource, intent, error });
+    return Response.json(
+      { ok: false, error: "Não foi possível concluir a operação. Tente novamente." },
+      { status: 500 },
+    );
   }
 }

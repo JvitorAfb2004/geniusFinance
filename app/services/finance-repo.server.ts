@@ -34,6 +34,8 @@ import { DEFAULT_CATEGORIES } from "../lib/categories";
 import { ALL_DEFAULT_LEAD_OPTIONS } from "../lib/leadDefaults";
 import { normalizeProjectKanbanSettings } from "../lib/projectKanbanColumns";
 import { daysBetween, fixedDates, installmentDates, shiftDate, statusForOccurrence } from "../lib/recurrenceSchedule";
+import { PublicError } from "../lib/errors";
+import { requireDate, requireEmail, requireOneOf, requirePositiveAmount, requireText } from "../lib/validation";
 
 type Row = Record<string, unknown>;
 type Columns = Record<string, PgColumn>;
@@ -106,6 +108,11 @@ export function toDbPayload(table: PgTable, input: Row, skip: string[] = []): Ro
   for (const [key, column] of Object.entries(columnsOf(table))) {
     if (key === "id" || key === "createdAt" || skip.includes(key)) continue;
     if (!(key in input)) continue;
+    // Empty <select> values arrive as "" but uuid columns reject them.
+    if (input[key] === "" && key.endsWith("Id")) {
+      out[key] = null;
+      continue;
+    }
     out[key] = toColumnInput(column, input[key]);
   }
   return out;
@@ -147,8 +154,18 @@ export async function resolveAccountId(userId: string, scope: ScopeInput): Promi
   const [created] = await db
     .insert(accounts)
     .values({ name: "Pessoal", type: "PERSONAL", ownerId: userId })
+    .onConflictDoNothing()
     .returning();
-  await db.insert(accountMembers).values({ accountId: created.id, userId, role: "owner" });
+  if (!created) {
+    const [concurrent] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.ownerId, userId), eq(accounts.type, "PERSONAL")))
+      .limit(1);
+    if (concurrent) return concurrent.id;
+    throw new Error("Não foi possível criar a conta pessoal.");
+  }
+  await db.insert(accountMembers).values({ accountId: created.id, userId, role: "owner" }).onConflictDoNothing();
   return created.id;
 }
 
@@ -196,13 +213,18 @@ export async function updateResource(
     .set(payload as never)
     .where(and(eq(cols.id, id), eq(cols.accountId, accountId)))
     .returning();
-  return row ? serializeRow(table, row as Row) : null;
+  if (!row) throw new PublicError("Registro não encontrado.", 404);
+  return serializeRow(table, row as Row);
 }
 
 export async function deleteResource(resource: FinanceResource, accountId: string, id: string): Promise<void> {
   const table = FINANCE_RESOURCE_TABLES[resource];
   const cols = columnsOf(table);
-  await db.delete(table).where(and(eq(cols.id, id), eq(cols.accountId, accountId)));
+  const deleted = await db
+    .delete(table)
+    .where(and(eq(cols.id, id), eq(cols.accountId, accountId)))
+    .returning({ id: cols.id });
+  if (!deleted.length) throw new PublicError("Registro não encontrado.", 404);
 }
 
 /* ---------------- Transactions ---------------- */
@@ -214,17 +236,26 @@ export async function createTransactions(
   generateMultiple?: "INSTALLMENTS" | "FIXED",
   count = 1,
 ): Promise<string[]> {
-  const base = { ...input, accountId, userId };
+  const title = requireText(input.title, "uma descrição", 200);
+  const amount = requirePositiveAmount(input.amount, "O valor");
+  const date = requireDate(input.date, "A data");
+  const type = requireOneOf(input.type, ["INCOME", "EXPENSE", "CREDIT_CARD"] as const, "Tipo");
+  const status = requireOneOf(input.status ?? "PAID", ["PENDING", "PAID"] as const, "Status");
+  if (generateMultiple === "FIXED" && input.endDate) requireDate(input.endDate, "A data final");
+  if (generateMultiple === "INSTALLMENTS" && (!Number.isInteger(count) || count < 2 || count > 120)) {
+    throw new PublicError("O número de parcelas deve ser um inteiro entre 2 e 120.");
+  }
+
+  const base = { ...input, title, amount, date, type, status, accountId, userId };
   const rows: Row[] = [];
 
   if (generateMultiple === "INSTALLMENTS") {
-    const total = Number(input.amount) || 0;
-    const amount = parseFloat((total / Math.max(count, 1)).toFixed(2));
+    const installmentAmount = parseFloat((amount / Math.max(count, 1)).toFixed(2));
     const groupId = crypto.randomUUID();
     installmentDates(String(input.date), count).forEach((date, index) => {
       rows.push({
         ...base,
-        amount,
+        amount: installmentAmount,
         date,
         groupId,
         installmentInfo: `${index + 1}/${count}`,
@@ -248,6 +279,14 @@ export async function createTransactions(
 
   const payloads = rows.map((row) => toDbPayload(transactions, row));
   const inserted = await db.insert(transactions).values(payloads as never).returning({ id: transactions.id });
+  // A single transaction created already PAID with a partner must generate its
+  // commission too. Installment/fixed series keep the commission tied to the
+  // occurrence that is actually settled, not to the series creation.
+  if (!generateMultiple) {
+    for (const row of inserted) {
+      await generateCommissionForTransaction(accountId, userId, row.id);
+    }
+  }
   return inserted.map((row) => row.id);
 }
 
@@ -263,7 +302,12 @@ export async function updateTransactions(
     .from(transactions)
     .where(and(eq(transactions.id, id), eq(transactions.accountId, accountId)))
     .limit(1);
-  if (!tx) return;
+  if (!tx) throw new PublicError("Lançamento não encontrado.", 404);
+
+  if ("amount" in updates) requirePositiveAmount(updates.amount, "O valor");
+  if ("date" in updates) requireDate(updates.date, "A data");
+  if ("status" in updates) requireOneOf(updates.status, ["PENDING", "PAID"] as const, "Status");
+  if ("type" in updates) requireOneOf(updates.type, ["INCOME", "EXPENSE", "CREDIT_CARD"] as const, "Tipo");
 
   const payload = toDbPayload(transactions, updates, ["id", "accountId", "userId", "createdAt", "date"]);
   payload.updatedAt = new Date();
@@ -282,16 +326,18 @@ export async function updateTransactions(
     const deltaDays = updates.date
       ? daysBetween(tx.date, String(updates.date))
       : 0;
-    for (const row of future) {
-      const rowPayload = { ...payload };
-      if (deltaDays !== 0) {
-        rowPayload.date = shiftDate(row.date, deltaDays);
+    await db.transaction(async (dbTx) => {
+      for (const row of future) {
+        const rowPayload = { ...payload };
+        if (deltaDays !== 0) {
+          rowPayload.date = shiftDate(row.date, deltaDays);
+        }
+        await dbTx
+          .update(transactions)
+          .set(rowPayload as never)
+          .where(and(eq(transactions.id, row.id), eq(transactions.accountId, accountId)));
       }
-      await db
-        .update(transactions)
-        .set(rowPayload as never)
-        .where(and(eq(transactions.id, row.id), eq(transactions.accountId, accountId)));
-    }
+    });
     return;
   }
 
@@ -316,7 +362,7 @@ export async function generateCommissionForTransaction(accountId: string, userId
   const [existing] = await db
     .select({ id: commissions.id })
     .from(commissions)
-    .where(eq(commissions.transactionRef, transactionId))
+    .where(and(eq(commissions.transactionRef, transactionId), eq(commissions.accountId, accountId)))
     .limit(1);
   if (existing) return;
 
@@ -343,25 +389,34 @@ export async function generateCommissionForTransaction(accountId: string, userId
     : (baseValue * commissionValue) / 100;
   if (!Number.isFinite(amount) || amount <= 0) return;
 
-  await db.insert(commissions).values({
-    accountId,
-    userId,
-    partnerId: partner.id,
-    serviceId: tx.serviceId,
-    transactionRef: transactionId,
-    amount: String(amount),
-    status: "GENERATED",
-  });
+  // Commission and its expense must be created together: a failure in the
+  // second insert must not leave a commission without the matching expense.
+  await db.transaction(async (txDb) => {
+    const inserted = await txDb
+      .insert(commissions)
+      .values({
+        accountId,
+        userId,
+        partnerId: partner.id,
+        serviceId: tx.serviceId,
+        transactionRef: transactionId,
+        amount: String(amount),
+        status: "GENERATED",
+      })
+      .onConflictDoNothing()
+      .returning({ id: commissions.id });
+    if (!inserted.length) return;
 
-  await db.insert(transactions).values({
-    accountId,
-    userId,
-    title: `Comissão — ${partner.name}`,
-    amount: String(amount),
-    date: new Date().toISOString().slice(0, 10),
-    type: "EXPENSE",
-    status: "PENDING",
-    context: tx.context,
+    await txDb.insert(transactions).values({
+      accountId,
+      userId,
+      title: `Comissão — ${partner.name}`,
+      amount: String(amount),
+      date: new Date().toISOString().slice(0, 10),
+      type: "EXPENSE",
+      status: "PENDING",
+      context: tx.context,
+    });
   });
 }
 
@@ -375,7 +430,7 @@ export async function deleteTransactions(
     .from(transactions)
     .where(and(eq(transactions.id, id), eq(transactions.accountId, accountId)))
     .limit(1);
-  if (!tx) return;
+  if (!tx) throw new PublicError("Lançamento não encontrado.", 404);
 
   if (scope && tx.groupId) {
     const conditions = [eq(transactions.accountId, accountId), eq(transactions.groupId, tx.groupId)];
@@ -400,18 +455,19 @@ export async function moveTransaction(
     .from(transactions)
     .where(and(eq(transactions.id, id), eq(transactions.accountId, sourceAccountId)))
     .limit(1);
-  if (!tx) return;
-  const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = tx;
-  await db.insert(transactions).values({
-    ...rest,
-    accountId: targetAccountId,
-    userId,
-    context,
-    date: date ?? tx.date,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
-  await db.delete(transactions).where(and(eq(transactions.id, id), eq(transactions.accountId, sourceAccountId)));
+  if (!tx) throw new PublicError("Lançamento não encontrado.", 404);
+  if (date) requireDate(date, "A data");
+  // A single UPDATE keeps the move atomic (no duplicate/lost row on failure).
+  await db
+    .update(transactions)
+    .set({
+      accountId: targetAccountId,
+      userId,
+      context,
+      date: date ?? tx.date,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(transactions.id, id), eq(transactions.accountId, sourceAccountId)));
 }
 
 /* ---------------- Upserts / closings ---------------- */
@@ -425,6 +481,15 @@ export async function upsertBudget(
   month: number,
   context: string,
 ): Promise<void> {
+  if (!Number.isFinite(plannedAmount) || plannedAmount < 0) {
+    throw new PublicError("O valor planejado deve ser um número maior ou igual a zero.");
+  }
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new PublicError("Ano inválido.");
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new PublicError("Mês inválido.");
+  }
   const [existing] = await db
     .select()
     .from(budgets)
@@ -485,6 +550,12 @@ export async function closeMonth(
   notes: string,
   context: string,
 ): Promise<void> {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new PublicError("Ano inválido.");
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new PublicError("Mês inválido.");
+  }
   const monthRows = await db
     .select()
     .from(transactions)
@@ -785,10 +856,20 @@ export async function listPendingInvites(email: string): Promise<AccountInvite[]
   return rows.map(serializeInvite);
 }
 
+async function requireAccountAccess(userId: string, accountId: string): Promise<void> {
+  await resolveAccountId(userId, { scopeType: "ACCOUNT", accountId });
+}
+
 export async function createAccountForUser(userId: string, name: string): Promise<Account> {
-  const [account] = await db.insert(accounts).values({ name, type: "BUSINESS", ownerId: userId }).returning();
-  await db.insert(accountMembers).values({ accountId: account.id, userId, role: "owner" });
-  return serializeAccount(account, "owner");
+  const accountName = requireText(name, "um nome para a conta", 120);
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .insert(accounts)
+      .values({ name: accountName, type: "BUSINESS", ownerId: userId })
+      .returning();
+    await tx.insert(accountMembers).values({ accountId: account.id, userId, role: "owner" });
+    return serializeAccount(account, "owner");
+  });
 }
 
 export async function archiveAccountForUser(userId: string, accountId: string): Promise<void> {
@@ -798,26 +879,71 @@ export async function archiveAccountForUser(userId: string, accountId: string): 
     .where(and(eq(accounts.id, accountId), eq(accounts.ownerId, userId)));
 }
 
-export async function updateAccountSettingsForUser(accountId: string, settings: Record<string, unknown>): Promise<void> {
+export async function updateAccountSettingsForUser(
+  userId: string,
+  accountId: string,
+  settings: Record<string, unknown>,
+): Promise<void> {
+  await requireAccountAccess(userId, accountId);
   const [account] = await db.select().from(accounts).where(eq(accounts.id, accountId)).limit(1);
-  if (!account) return;
+  if (!account) throw new PublicError("Conta não encontrada.", 404);
+
+  // Only known settings may be written; never merge arbitrary client keys.
+  const sanitized: Record<string, unknown> = {};
+  if ("dashboardAlertsVisibility" in settings) {
+    sanitized.dashboardAlertsVisibility = requireOneOf(
+      settings.dashboardAlertsVisibility,
+      ["EVERYONE", "ADMIN"] as const,
+      "Visibilidade dos alertas",
+    );
+  }
+  if (Object.keys(sanitized).length === 0) {
+    throw new PublicError("Nenhuma configuração válida foi informada.");
+  }
+
   await db
     .update(accounts)
-    .set({ settings: { ...(account.settings ?? {}), ...settings }, updatedAt: new Date() })
+    .set({ settings: { ...(account.settings ?? {}), ...sanitized }, updatedAt: new Date() })
     .where(eq(accounts.id, accountId));
 }
 
 export async function createInviteForAccount(
+  userId: string,
   accountId: string,
   email: string,
   role: string,
   token: string,
   expiresAt: Date,
 ): Promise<void> {
+  await requireAccountAccess(userId, accountId);
+  const normalizedEmail = requireEmail(email);
+  const normalizedRole = requireOneOf(role, ["admin", "member"] as const, "Papel do convite");
+
+  const [existingInvite] = await db
+    .select({ id: accountInvites.id })
+    .from(accountInvites)
+    .where(
+      and(
+        eq(accountInvites.accountId, accountId),
+        eq(accountInvites.email, normalizedEmail),
+        eq(accountInvites.status, "PENDING"),
+      ),
+    )
+    .limit(1);
+  if (existingInvite) throw new PublicError("Já existe um convite pendente para este email.", 409);
+
+  const [existingMember] = await db
+    .select({ id: accountMembers.id })
+    .from(accountMembers)
+    .innerJoin(users, eq(accountMembers.userId, users.id))
+    .where(and(eq(accountMembers.accountId, accountId), eq(users.email, normalizedEmail)))
+    .limit(1);
+  if (existingMember) throw new PublicError("Este email já participa da conta.", 409);
+
   await db.insert(accountInvites).values({
     accountId,
-    email: email.trim().toLowerCase(),
-    role,
+    email: normalizedEmail,
+    role: normalizedRole,
     token,
     status: "PENDING",
     expiresAt,
@@ -830,29 +956,47 @@ export async function acceptInviteForUser(userId: string, inviteId: string, acco
     .from(accountInvites)
     .where(and(eq(accountInvites.id, inviteId), eq(accountInvites.accountId, accountId)))
     .limit(1);
-  if (!invite || invite.status !== "PENDING") return;
-  await db.update(accountInvites).set({ status: "ACCEPTED" }).where(eq(accountInvites.id, inviteId));
-  const [existing] = await db
-    .select({ id: accountMembers.id })
-    .from(accountMembers)
-    .where(and(eq(accountMembers.accountId, accountId), eq(accountMembers.userId, userId)))
-    .limit(1);
-  if (existing) return;
-  await db.insert(accountMembers).values({
-    accountId,
-    userId,
-    role: invite.role === "admin" ? "admin" : "member",
+  if (!invite || invite.status !== "PENDING") {
+    throw new PublicError("Convite não encontrado ou já utilizado.", 404);
+  }
+
+  const userEmail = await getUserEmail(userId);
+  if (invite.email.trim().toLowerCase() !== userEmail.trim().toLowerCase()) {
+    throw new PublicError("Este convite pertence a outro email.", 403);
+  }
+  if (invite.expiresAt && invite.expiresAt.getTime() < Date.now()) {
+    await db.update(accountInvites).set({ status: "EXPIRED" }).where(eq(accountInvites.id, inviteId));
+    throw new PublicError("Este convite expirou. Peça um novo à pessoa administradora.", 410);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.update(accountInvites).set({ status: "ACCEPTED" }).where(eq(accountInvites.id, inviteId));
+    const [existing] = await tx
+      .select({ id: accountMembers.id })
+      .from(accountMembers)
+      .where(and(eq(accountMembers.accountId, accountId), eq(accountMembers.userId, userId)))
+      .limit(1);
+    if (existing) return;
+    await tx.insert(accountMembers).values({
+      accountId,
+      userId,
+      role: invite.role === "admin" ? "admin" : "member",
+    });
   });
 }
 
-export async function revokeInviteForAccount(accountId: string, inviteId: string): Promise<void> {
-  await db
+export async function revokeInviteForAccount(userId: string, accountId: string, inviteId: string): Promise<void> {
+  await requireAccountAccess(userId, accountId);
+  const [revoked] = await db
     .update(accountInvites)
     .set({ status: "REVOKED" })
-    .where(and(eq(accountInvites.id, inviteId), eq(accountInvites.accountId, accountId)));
+    .where(and(eq(accountInvites.id, inviteId), eq(accountInvites.accountId, accountId)))
+    .returning({ id: accountInvites.id });
+  if (!revoked) throw new PublicError("Convite não encontrado.", 404);
 }
 
 export async function migratePersonalBusinessData(userId: string, targetAccountId: string): Promise<{ collection: string; migrated: number; skipped: number; errors: number }[]> {
+  await requireAccountAccess(userId, targetAccountId);
   const personalId = await resolveAccountId(userId, { scopeType: "PERSONAL" });
   const sources: Array<[string, PgTable]> = [
     ["transactions", transactions],

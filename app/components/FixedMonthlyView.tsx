@@ -4,13 +4,14 @@ import { TransactionTable } from './TransactionTable';
 import { TrendingUp, TrendingDown, Sparkles } from 'lucide-react';
 import { formatCurrency } from '../lib/utils';
 import { detectRecurring } from '../lib/recurrenceDetector';
-import { isSameMonth, parseISO } from 'date-fns';
+import { format, isSameMonth, parseISO } from 'date-fns';
 import { useAnimatedValue } from '../hooks/useAnimatedValue';
 
 
 export function FixedMonthlyView() {
-  const { transactions, activeContext, selectedMonth, addTransaction } = useFinance();
+  const { transactions, activeContext, selectedMonth, addTransaction, notify } = useFinance();
   const [confirmed, setConfirmed] = useState<Set<string>>(new Set());
+  const [confirmingTitle, setConfirmingTitle] = useState<string | null>(null);
 
   const currentTxs = transactions.filter((t) =>
     t.type !== 'CREDIT_CARD' && t.context === activeContext &&
@@ -30,11 +31,21 @@ export function FixedMonthlyView() {
   }, [transactions, activeContext, confirmed]);
 
   async function handleConfirm(s: typeof suggestions[0]) {
-    await addTransaction(
-      { title: s.title, amount: s.amount, date: new Date().toISOString().slice(0, 7) + '-01', type: s.type, status: 'PENDING', context: activeContext },
-      'FIXED',
-    );
-    setConfirmed((prev) => new Set(prev).add(s.title));
+    if (confirmingTitle) return;
+    setConfirmingTitle(s.title);
+    try {
+      // Use the month the user is viewing (local time), not "today" in UTC.
+      await addTransaction(
+        { title: s.title, amount: s.amount, date: format(selectedMonth, 'yyyy-MM-01'), type: s.type, status: 'PENDING', context: activeContext },
+        'FIXED',
+      );
+      setConfirmed((prev) => new Set(prev).add(s.title));
+      notify(`Recorrência "${s.title}" adicionada.`, 'success');
+    } catch {
+      // The provider already surfaced the error toast.
+    } finally {
+      setConfirmingTitle(null);
+    }
   }
 
   return (
@@ -69,7 +80,13 @@ export function FixedMonthlyView() {
                   <p className="text-sm font-medium text-slate-700 truncate max-w-[180px]">{s.title}</p>
                   <p className="text-xs text-slate-500">{formatCurrency(s.amount)} • {s.confidence >= 0.8 ? 'Muito provável' : 'Provável'}</p>
                 </div>
-                <button onClick={() => handleConfirm(s)} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer text-sm font-medium flex-shrink-0">Confirmar</button>
+                <button
+                  onClick={() => void handleConfirm(s)}
+                  disabled={confirmingTitle !== null}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer text-sm font-medium flex-shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {confirmingTitle === s.title ? 'Adicionando...' : 'Confirmar'}
+                </button>
               </div>
             ))}
           </div>

@@ -3,6 +3,8 @@ import path from "node:path";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../db/index.server";
 import { transactionAttachments } from "../db/schema";
+import { PublicError } from "../lib/errors";
+import { validateUpload } from "../lib/uploadValidation";
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
 
@@ -41,6 +43,9 @@ export async function saveAttachment(
   file: File,
 ): Promise<AttachmentRecord> {
   const buffer = Buffer.from(await file.arrayBuffer());
+  const validation = validateUpload(file, new Uint8Array(buffer));
+  if (!validation.ok) throw new PublicError(validation.error, 400);
+
   const safeName = file.name.replace(/[^\w.\-]+/g, "_").slice(-120) || "arquivo";
   const storedName = `${crypto.randomUUID()}-${safeName}`;
   const directory = path.join(UPLOAD_DIR, accountId);
@@ -54,7 +59,7 @@ export async function saveAttachment(
       transactionRef,
       filename: file.name || safeName,
       path: `${accountId}/${storedName}`,
-      mimeType: file.type || "application/octet-stream",
+      mimeType: validation.mimeType,
       size: buffer.length,
     })
     .returning();
@@ -74,7 +79,8 @@ export async function readAttachment(
   const fullPath = path.join(UPLOAD_DIR, row.path);
   const resolved = path.resolve(fullPath);
   const root = path.resolve(UPLOAD_DIR);
-  if (!resolved.startsWith(root)) return null;
+  const relative = path.relative(root, resolved);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
   const buffer = await readFile(resolved);
   return { filename: row.filename, mimeType: row.mimeType, content: new Uint8Array(buffer) };
 }
