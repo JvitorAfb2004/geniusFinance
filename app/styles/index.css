@@ -1,7 +1,8 @@
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
-@import "tailwindcss";
+/* Restrict source scanning to app/ so SSR builds never pick up files from build/. */
+@import "tailwindcss" source("../");
 
 @theme {
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
