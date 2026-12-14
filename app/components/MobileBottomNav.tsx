@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { PieChart, List, Calculator, TrendingUp, Kanban } from "lucide-react";
+import { PieChart, List, Calculator, TrendingUp, Target } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "~/lib/utils";
 
@@ -17,7 +17,7 @@ export function MobileBottomNav() {
     { path: "/transactions", label: "Lançamentos", icon: List },
     { path: "/dre", label: "DRE", icon: Calculator },
     { path: "/budget", label: "Orçamento", icon: TrendingUp },
-    { path: "/projects", label: "Projetos", icon: Kanban },
+    { path: "/goals", label: "Metas", icon: Target },
   ];
 
   return (

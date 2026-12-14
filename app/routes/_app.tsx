@@ -7,8 +7,8 @@ import { MobileBottomNav } from "~/components/MobileBottomNav";
 import { getProtectedLoginPath } from "~/lib/authRedirect";
 import {
   PieChart, List, Calendar, Settings, FileBarChart, FileText, X,
-  Calculator, TrendingUp, Target, Users, Kanban, Layers,
-  Bug, Gauge, PanelLeftClose, PanelLeftOpen,
+  Calculator, TrendingUp, Target, Users, Layers,
+  Gauge, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { FinanceAIAssistant } from "~/components/FinanceAIAssistant";
@@ -131,23 +131,23 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+  // localStorage-backed UI prefs must load after mount so SSR and first client render match.
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [dashboardValuesVisible, setDashboardValuesVisible] = useState(true);
+
+  useEffect(() => {
+    try { setIsCollapsed(localStorage.getItem("sidebar_collapsed") === "true"); } catch {}
     try {
-      return localStorage.getItem("sidebar_collapsed") === "true";
-    } catch { return false; }
-  });
+      const raw = localStorage.getItem(DASHBOARD_VALUES_KEY);
+      setDashboardValuesVisible(raw ? JSON.parse(raw) !== false : true);
+    } catch {}
+  }, []);
 
   const toggleCollapse = () => {
     const next = !isCollapsed;
     setIsCollapsed(next);
     localStorage.setItem("sidebar_collapsed", String(next));
   };
-  const [dashboardValuesVisible, setDashboardValuesVisible] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(DASHBOARD_VALUES_KEY);
-      return raw ? JSON.parse(raw) !== false : true;
-    } catch { return true; }
-  });
 
   useEffect(() => {
     if (!loading && !user && !loaderData?.user) {
@@ -187,10 +187,6 @@ export default function AppLayout() {
     { path: "/financial-services", label: "Serviços", icon: Layers },
     { path: "/partners", label: "Parceiros", icon: Users },
     { path: "/reports", label: "Relatórios Anuais", icon: FileBarChart },
-    { path: "/report-issue", label: "Reportar Problema", icon: Bug },
-    { path: "/commercial", label: "Leads", icon: Users },
-    { path: "/projects", label: "Projetos", icon: Kanban },
-    { path: "/service-types", label: "Tipos de Serviço", icon: Layers },
   ];
 
   const isActive = (path: string) => location.pathname === path;
@@ -245,18 +241,6 @@ export default function AppLayout() {
 
           <SidebarSection label="Documentos" isCollapsed={isCollapsed} />
           <SidebarItem item={{ path: "/templates", label: "Modelos", icon: FileText }} isCollapsed={isCollapsed} isActive={isActive("/templates")} onClick={() => navigateTo("/templates")} />
-
-          <SidebarSection label="Suporte" isCollapsed={isCollapsed} />
-          <SidebarItem item={{ path: "/report-issue", label: "Reportar Problema", icon: Bug }} isCollapsed={isCollapsed} isActive={isActive("/report-issue")} onClick={() => navigateTo("/report-issue")} />
-
-          <SidebarSection label="Comercial" isCollapsed={isCollapsed} />
-          <SidebarItem item={{ path: "/commercial", label: "Leads", icon: Users }} isCollapsed={isCollapsed} isActive={isActive("/commercial")} onClick={() => navigateTo("/commercial")} />
-
-          <SidebarSection label="Projetos" isCollapsed={isCollapsed} />
-          <div className="flex flex-col gap-1">
-            <SidebarItem item={{ path: "/projects", label: "Projetos", icon: Kanban }} isCollapsed={isCollapsed} isActive={isActive("/projects")} onClick={() => navigateTo("/projects")} />
-            <SidebarItem item={{ path: "/service-types", label: "Tipos de Serviço", icon: Layers }} isCollapsed={isCollapsed} isActive={isActive("/service-types")} onClick={() => navigateTo("/service-types")} />
-          </div>
 
         </nav>
 

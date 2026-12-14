@@ -14,6 +14,8 @@ import { FinanceProvider } from "./hooks/useFinance";
 import { registerServiceWorker } from "./lib/registerServiceWorker";
 import { getUserId } from "./services/auth-direct.server";
 import { getUserAndAccounts } from "./services/finance-db.server";
+import { getSession } from "./services/session.server";
+import type { ActiveScope } from "./types";
 import styles from "./styles/index.css?url";
 
 export const meta: MetaFunction = () => [
@@ -38,11 +40,17 @@ export const links: LinksFunction = () => [
 export async function loader({ request }: LoaderFunctionArgs) {
   const userId = await getUserId(request);
   if (!userId) {
-    return { user: null, accounts: [] };
+    return { user: null, accounts: [], initialScope: null };
   }
 
   const { user, accounts } = await getUserAndAccounts(userId);
-  return { user, accounts };
+  const session = await getSession(request.headers.get("Cookie"));
+  const sessionScope = session.get("activeScope") as ActiveScope | undefined;
+  const initialScope =
+    sessionScope?.type === "ACCOUNT" && accounts.some((a) => a.account.id === sessionScope.accountId)
+      ? sessionScope
+      : null;
+  return { user, accounts, initialScope };
 }
 
 export default function Root() {
@@ -55,7 +63,11 @@ export default function Root() {
         <Links />
       </head>
       <body>
-        <FinanceProvider initialUser={loaderData?.user} initialAccounts={loaderData?.accounts}>
+        <FinanceProvider
+          initialUser={loaderData?.user}
+          initialAccounts={loaderData?.accounts}
+          initialScope={loaderData?.initialScope}
+        >
           <Outlet />
           <ServiceWorkerSetup />
         </FinanceProvider>

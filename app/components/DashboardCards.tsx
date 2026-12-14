@@ -45,7 +45,10 @@ const ALL_WIDGETS = [
 export function DashboardCards({ valuesVisible = true }: { valuesVisible?: boolean }) {
   const { transactions, activeContext, selectedMonth, activeScope, monthlyClosings } = useFinance();
   const navigate = useNavigate();
-  const [widgets, setWidgets] = useState<string[]>(loadWidgets);
+  const [widgets, setWidgets] = useState<string[]>(DEFAULT_WIDGETS);
+  useEffect(() => {
+    setWidgets(loadWidgets());
+  }, []);
   const [editing, setEditing] = useState(false);
   const [draggingWidgetId, setDraggingWidgetId] = useState<string | null>(null);
   const scopeLabel = activeScope.type === 'PERSONAL' ? 'Pessoal' : 'Empresa';

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { addDays, format, isEqual, isSameDay, parseISO, startOfDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -6,12 +6,12 @@ import { AlertTriangle, CalendarClock, CheckCircle2, Settings, X } from 'lucide-
 import { useFinance } from '../hooks/useFinance';
 import { cn, formatCurrency } from '../lib/utils';
 import type { Transaction } from '../types';
-import ConfirmModal from './ConfirmModal';
+import PaymentQuickDialog from './PaymentQuickDialog';
 
 const ALERTS_KEY = 'dashboard_alerts_enabled';
 const DISMISSED_ALERTS_KEY = 'dashboard_alerts_dismissed_ids';
 
-function alertsEnabled() {
+function readAlertsEnabled() {
   try {
     const raw = localStorage.getItem(ALERTS_KEY);
     return raw ? JSON.parse(raw) !== false : true;
@@ -21,7 +21,7 @@ function alertsEnabled() {
 }
 
 export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: boolean }) {
-  const { transactions, activeContext, activeScope, accounts, toggleStatus } = useFinance();
+  const { transactions, activeContext, activeScope, accounts, registerPayment } = useFinance();
   const navigate = useNavigate();
   
   // Find current account if in ACCOUNT scope
@@ -40,20 +40,23 @@ export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: bool
     return true;
   }, [activeScope, activeAccount]);
 
-  const [dismissedIds, setDismissedIds] = useState<string[]>(() => {
+  const [alertsOn, setAlertsOn] = useState(true);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setAlertsOn(readAlertsEnabled());
     try {
       const raw = localStorage.getItem(DISMISSED_ALERTS_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+      setDismissedIds(Array.isArray(parsed) ? parsed : []);
+    } catch {}
+  }, []);
+
   const [closingIds, setClosingIds] = useState<string[]>([]);
-  const [confirmAction, setConfirmAction] = useState<{ tx: Transaction; label: 'pagamento' | 'recebimento' } | null>(null);
+  const [paymentDialog, setPaymentDialog] = useState<{ tx: Transaction } | null>(null);
 
   const { paymentAlerts, todayIncomeAlerts } = useMemo(() => {
-    if (!alertsEnabled()) return { paymentAlerts: [] as Transaction[], todayIncomeAlerts: [] as Transaction[] };
+    if (!alertsOn) return { paymentAlerts: [] as Transaction[], todayIncomeAlerts: [] as Transaction[] };
 
     const today = startOfDay(new Date());
     const upcomingLimit = addDays(today, 3);
@@ -79,7 +82,7 @@ export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: bool
       paymentAlerts: expenses.slice(0, 4),
       todayIncomeAlerts: incomesToday.slice(0, 4),
     };
-  }, [transactions, activeContext, dismissedIds, canSeePaymentAlerts]);
+  }, [transactions, activeContext, dismissedIds, canSeePaymentAlerts, alertsOn]);
 
   if (paymentAlerts.length === 0 && todayIncomeAlerts.length === 0) return null;
 
@@ -139,7 +142,7 @@ export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: bool
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <span className="text-xs sm:text-sm font-bold text-red-600 whitespace-nowrap tabular-nums">{valuesVisible ? formatCurrency(tx.amount) : '••••••'}</span>
                   <button
-                    onClick={() => setConfirmAction({ tx, label: 'pagamento' })}
+                    onClick={() => setPaymentDialog({ tx })}
                     className="px-3 py-1.5 text-[0.6rem] sm:text-xs rounded-full bg-[#fff9ec] border border-amber-300/70 text-amber-700 hover:bg-amber-100 cursor-pointer font-bold transition-colors whitespace-nowrap"
                   >
                     Pagar
@@ -191,7 +194,7 @@ export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: bool
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => setConfirmAction({ tx, label: 'recebimento' })}
+                    onClick={() => setPaymentDialog({ tx })}
                     className={cn("px-3 py-1.5 text-[0.6rem] sm:text-xs rounded-full bg-[#f0faf4] border border-emerald-300/70 text-emerald-700 hover:bg-emerald-100 cursor-pointer font-bold transition-colors flex items-center gap-1 whitespace-nowrap")}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -207,19 +210,15 @@ export function DashboardAlerts({ valuesVisible = true }: { valuesVisible?: bool
         </div>
       )}
 
-      {confirmAction && (
-        <ConfirmModal
-          title={`Confirmar ${confirmAction.label}`}
-          message={`Deseja confirmar ${confirmAction.label} de "${confirmAction.tx.title}"?`}
-          confirmLabel="Confirmar"
-          cancelLabel="Cancelar"
-          variant={confirmAction.label === 'pagamento' ? 'warning' : 'info'}
-          onConfirm={async () => {
-            await toggleStatus(confirmAction.tx.id);
-            closeWithEffect(confirmAction.tx.id);
-            setConfirmAction(null);
+      {paymentDialog && (
+        <PaymentQuickDialog
+          tx={paymentDialog.tx}
+          onConfirm={async (amount, date) => {
+            const txId = paymentDialog.tx.id;
+            await registerPayment(txId, { amount, date });
+            closeWithEffect(txId);
           }}
-          onCancel={() => setConfirmAction(null)}
+          onClose={() => setPaymentDialog(null)}
         />
       )}
     </div>

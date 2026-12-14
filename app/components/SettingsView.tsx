@@ -1,25 +1,23 @@
-﻿import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useFinance } from '../hooks/useFinance';
 import { LogOut, User, Shield, DownloadCloud, Pencil, Trash2, Plus, X, Check, Users, BellRing, Building2, Mail, UserPlus } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { Modal } from './Modal';
-import type { Category, DRESection, LeadOption, AccountRole, AccountMember, MemberPermissions } from '../types';
+import type { Category, DRESection, AccountRole, AccountMember, MemberPermissions } from '../types';
 import { PermissionsModal } from './PermissionsModal';
 import { SECTION_LABELS } from '../lib/categories';
 
-type SettingsTab = 'geral' | 'conta' | 'comercial' | 'categorias' | 'tags';
+type SettingsTab = 'geral' | 'conta' | 'categorias' | 'tags';
 
-const STATUS_COLORS = ['#4fb8b2', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
 const TAG_COLORS = ['#4fb8b2', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
 const DASHBOARD_ALERTS_KEY = 'dashboard_alerts_enabled';
 
 export function SettingsView() {
   const {
-    user, transactions, categories, tags, leadOptions, activeContext, activeScope,
+    user, transactions, categories, tags, activeContext, activeScope,
     accounts, accountMembers, accountInvites, pendingInvites,
     signOut, addCategory, updateCategory, deleteCategory,
     addTag, deleteTag, updateTag,
-    addLeadOption, updateLeadOption, deleteLeadOption,
     createAccount, deleteAccount, migrateToAccount, inviteMember, acceptInvite, cancelInvite, updateAccountSettings, notify,
   } = useFinance();
 
@@ -42,10 +40,6 @@ export function SettingsView() {
   const [editTagName, setEditTagName] = useState('');
   const [editTagColor, setEditTagColor] = useState('');
 
-  // Lead option state
-  const [showNewOption, setShowNewOption] = useState<LeadOption['field'] | null>(null);
-  const [newOptionValue, setNewOptionValue] = useState('');
-  const [newOptionColor, setNewOptionColor] = useState('#4fb8b2');
   const [showDashboardAlerts, setShowDashboardAlerts] = useState(true);
 
   // Account state
@@ -81,10 +75,6 @@ export function SettingsView() {
     localStorage.setItem(DASHBOARD_ALERTS_KEY, JSON.stringify(next));
   };
 
-  const statusOptions = useMemo(() => leadOptions.filter((o) => o.field === 'status').sort((a, b) => a.order - b.order), [leadOptions]);
-  const sourceOptions = useMemo(() => leadOptions.filter((o) => o.field === 'source').sort((a, b) => a.order - b.order), [leadOptions]);
-  const serviceOptions = useMemo(() => leadOptions.filter((o) => o.field === 'service').sort((a, b) => a.order - b.order), [leadOptions]);
-
   const handleExportCSV = () => {
     const contextTxs = transactions.filter((t) => t.context === activeContext);
     if (contextTxs.length === 0) {
@@ -113,89 +103,9 @@ export function SettingsView() {
     notify(`${contextTxs.length} transações exportadas.`, 'success');
   };
 
-  const handleAddOption = async () => {
-    if (!showNewOption || !newOptionValue.trim()) return;
-    await addLeadOption(showNewOption, newOptionValue.trim(), showNewOption === 'status' ? newOptionColor : undefined);
-    setNewOptionValue('');
-    setNewOptionColor('#4fb8b2');
-    setShowNewOption(null);
-  };
-
-  const renderLeadOptionSection = (label: string, options: LeadOption[], field: LeadOption['field']) => (
-    <div className="border border-slate-100 rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.01)] bg-white">
-      <div className="px-4 py-3 bg-slate-50/60 flex items-center justify-between border-b border-slate-100/80">
-        <span className="text-[0.7rem] font-bold text-slate-500 uppercase tracking-wider">{label}</span>
-        <button
-          onClick={() => { setShowNewOption(field); setNewOptionValue(''); setNewOptionColor('#4fb8b2'); }}
-          className="text-xs text-slate-600 hover:text-slate-800 font-semibold cursor-pointer flex items-center gap-1 transition-colors"
-        >
-          <Plus className="w-3 h-3" /> Adicionar
-        </button>
-      </div>
-      {showNewOption === field && (
-        <Modal title={`Nova opção — ${label}`} onClose={() => setShowNewOption(null)} maxWidth="max-w-sm">
-          <div className="flex flex-col gap-4">
-            <div>
-              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Opção</label>
-              <input
-                type="text"
-                placeholder="Nova opção"
-                value={newOptionValue}
-                onChange={(e) => setNewOptionValue(e.target.value)}
-                className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25 transition-all"
-                autoFocus
-                onKeyDown={(e) => { if (e.key === 'Enter') handleAddOption(); }}
-              />
-            </div>
-            {field === 'status' && (
-              <div>
-                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Cor</label>
-                <div className="flex gap-1.5 mt-2">
-                  {STATUS_COLORS.slice(0, 6).map((c) => (
-                    <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setNewOptionColor(c)}
-                      className={`w-5 h-5 rounded-full border-2 cursor-pointer transition-all ${newOptionColor === c ? 'border-slate-800 scale-110' : 'border-transparent'}`}
-                      style={{ backgroundColor: c }} />
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
-              <button type="button" onClick={() => setShowNewOption(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
-              <button onClick={handleAddOption} disabled={!newOptionValue.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer transition-all">
-                <Check className="w-4 h-4" /> Adicionar
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-      {options.map((opt) => (
-        <div key={opt.id} className="px-4 py-3 flex items-center justify-between border-t border-slate-50 hover:bg-slate-50/20 transition-colors">
-          <div className="flex items-center gap-2">
-            {opt.field === 'status' && opt.color && (
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: opt.color }} />
-            )}
-            <span className="text-sm text-slate-700 font-medium">{opt.value}</span>
-          </div>
-          <button
-            onClick={() => deleteLeadOption(opt.id)}
-            className="text-slate-400 hover:text-red-500 cursor-pointer p-1 rounded hover:bg-red-50/30 transition-all"
-            title="Excluir"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
-      {options.length === 0 && (
-        <div className="px-4 py-4 text-sm text-slate-400 text-center">Nenhuma opção cadastrada</div>
-      )}
-    </div>
-  );
-
   const tabs: { id: SettingsTab; label: string; icon?: React.ReactNode }[] = [
     { id: 'geral', label: 'Geral' },
     { id: 'conta', label: 'Conta' },
-    { id: 'comercial', label: 'Comercial' },
     { id: 'categorias', label: 'Categorias' },
     { id: 'tags', label: 'Tags' },
   ];
@@ -676,19 +586,6 @@ export function SettingsView() {
             </div>
           )}
 
-          {activeTab === 'comercial' && (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Users className="w-4 h-4 text-primary" />
-                <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider">Configurações do Comercial</h3>
-              </div>
-              <p className="text-xs text-gray-400 -mt-3">Gerencie as opções dos campos de seleção usados no módulo de Leads.</p>
-
-              {renderLeadOptionSection('Status', statusOptions, 'status')}
-              {renderLeadOptionSection('Origem', sourceOptions, 'source')}
-              {renderLeadOptionSection('Serviços', serviceOptions, 'service')}
-            </div>
-          )}
 
           {activeTab === 'categorias' && (
             <div className="flex flex-col gap-4">

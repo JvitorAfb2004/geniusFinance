@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { data, redirect, useSearchParams } from "react-router";
 import { eq } from "drizzle-orm";
@@ -159,14 +159,16 @@ export async function action({ request }: ActionFunctionArgs) {
 export default function Login() {
   const [searchParams] = useSearchParams();
   const passwordReset = searchParams.get("reset") === "ok";
-  const [termsAccepted, setTermsAccepted] = useState(() => {
-    try {
-      return localStorage.getItem(TERMS_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [legalModal, setLegalModal] = useState<"terms" | "privacy" | null>(null);
+
+  useEffect(() => {
+    try {
+      setTermsAccepted(localStorage.getItem(TERMS_KEY) === "true");
+    } catch {
+      // ignore local storage errors
+    }
+  }, []);
 
   const handleTermsChange = (accepted: boolean) => {
     setTermsAccepted(accepted);

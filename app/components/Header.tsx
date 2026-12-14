@@ -46,10 +46,6 @@ export function Header({
     '/partners': 'Parceiros',
     '/reports': 'Relatórios Anuais',
     '/subscription': 'Assinatura',
-    '/report-issue': 'Reportar Problema',
-    '/commercial': 'Leads',
-    '/projects': 'Projetos',
-    '/service-types': 'Tipos de Serviço',
     '/settings': 'Configurações',
     '/monthly-closing': 'Fechamento Mensal',
     '/admin/plans': 'Planos',
@@ -66,7 +62,7 @@ export function Header({
     '/monthly-closing', '/budget', '/spending-limits', '/sales', '/dre', '/reports',
   ]);
   const SCOPE_INDEPENDENT_PATHS = new Set([
-    '/templates', '/subscription', '/report-issue', '/admin/plans', '/admin/subscriptions', '/admin/reports',
+    '/templates', '/subscription', '/admin/plans', '/admin/subscriptions', '/admin/reports',
   ]);
   const showMonthNav = MONTH_NAV_PATHS.has(location.pathname);
   const showScopeSwitcher = !SCOPE_INDEPENDENT_PATHS.has(location.pathname);

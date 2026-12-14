@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -45,9 +45,16 @@ export function LoginEmailForm({
   const fetcher = useFetcher<ActionData>();
   const [mode, setMode] = useState<LoginMode>("login");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState(readRememberedEmail);
-  const [rememberAccount, setRememberAccount] = useState(() => Boolean(readRememberedEmail()));
+  const [email, setEmail] = useState("");
+  const [rememberAccount, setRememberAccount] = useState(false);
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    const saved = readRememberedEmail();
+    if (!saved) return;
+    setEmail((prev) => prev || saved);
+    setRememberAccount(true);
+  }, []);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [clientError, setClientError] = useState("");

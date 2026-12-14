@@ -21,7 +21,7 @@ export interface DeepSeekTool {
   };
 }
 
-function safeError(status: number, body: string) {
+function safeError(status: number) {
   if (status === 401 || status === 403) return new Error("A chave da IA foi rejeitada.");
   if (status === 429) return new Error("A IA está temporariamente indisponível por limite de uso.");
   return new Error(`A IA não respondeu corretamente (HTTP ${status}).`);
@@ -34,7 +34,8 @@ export async function completeWithDeepSeek(
   const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) throw new Error("DEEPSEEK_API_KEY não configurada no servidor.");
 
-  const response = await fetch("https://api.deepseek.com/chat/completions", {
+  const baseUrl = (process.env.DEEPSEEK_API_BASE_URL?.trim() || "https://api.deepseek.com").replace(/\/+$/, "");
+  const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -49,11 +50,11 @@ export async function completeWithDeepSeek(
       temperature: 0.1,
       max_tokens: 2048,
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(90_000),
   });
 
   const raw = await response.text();
-  if (!response.ok) throw safeError(response.status, raw);
+  if (!response.ok) throw safeError(response.status);
 
   let payload: { choices?: Array<{ message?: { content?: unknown; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } }> };
   try {

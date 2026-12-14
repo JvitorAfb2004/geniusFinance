@@ -99,9 +99,10 @@ export interface FinanceProviderProps {
   children: React.ReactNode;
   initialUser?: { id: string; email: string; name: string } | null;
   initialAccounts?: Array<{ account: { id: string; name: string; ownerId: string | null; type: string }; role: string }>;
+  initialScope?: ActiveScope | null;
 }
 
-export function FinanceProvider({ children, initialUser, initialAccounts }: FinanceProviderProps) {
+export function FinanceProvider({ children, initialUser, initialAccounts, initialScope }: FinanceProviderProps) {
   const [user, setUser] = useState<AppUser | null>(() =>
     initialUser ? { uid: initialUser.id, email: initialUser.email, displayName: initialUser.name, photoURL: null } : null
   );
@@ -146,8 +147,9 @@ export function FinanceProvider({ children, initialUser, initialAccounts }: Fina
   const [selectedMonth, setSelectedMonth] = useState<Date>(new Date());
   const [currentView, setCurrentView] = useState<ViewType>('DASHBOARD');
   const [activeScope, setActiveScopeState] = useState<ActiveScope>(() => {
-    const saved = initialUser ? loadSavedScope() : null;
-    if (saved && saved.type === 'ACCOUNT') return saved;
+    if (initialUser && initialScope?.type === 'ACCOUNT' && initialAccounts?.some((a) => a.account.id === initialScope.accountId)) {
+      return initialScope;
+    }
     return { type: 'PERSONAL', userId: initialUser?.id ?? '' };
   });
 
