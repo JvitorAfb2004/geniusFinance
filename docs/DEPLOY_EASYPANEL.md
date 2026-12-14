@@ -8,10 +8,10 @@ serve o build SSR em Node.
 
 - VPS Ubuntu com Easypanel instalado e acessível.
 - Repositório no GitHub (o Easypanel clona via integração GitHub).
-- Branch `feat/postgres-migration` enviada:
+- Branch `feat-postgres-migration` enviada:
 
 ```bash
-git push origin feat/postgres-migration
+git push origin feat-postgres-migration
 ```
 
 - Registro DNS criado antes de ativar o HTTPS:
@@ -36,7 +36,7 @@ git push origin feat/postgres-migration
 
 1. **+ Service → App**.
 2. Nome: `geniushub`.
-3. **Source**: GitHub → repositório → branch `feat/postgres-migration`.
+3. **Source**: GitHub → repositório → branch `feat-postgres-migration`.
 4. **Build**: Dockerfile, caminho `Dockerfile`.
 5. **Port**: `3000`.
 6. **Environment** — adicione:
@@ -78,7 +78,7 @@ UPDATE users SET role = 'superadmin' WHERE email = 'seu@email.com';
 ## 5. Atualizar a aplicação
 
 ```bash
-git push origin feat/postgres-migration
+git push origin feat-postgres-migration
 ```
 
 No Easypanel, clique em **Deploy** (ou habilite auto-deploy no push). A imagem é
