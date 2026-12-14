@@ -7,7 +7,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const authUser = await requireAuth(request);
   const body = await request.json();
   const userEmail = String(authUser.email || "").trim().toLowerCase();
-  const customerName = String(body.customerName || authUser.displayName || "Cliente GeniusHub").trim();
+  const customerName = String(body.customerName || authUser.displayName || "Cliente CESST Finance").trim();
   const paymentMethod = body.paymentMethod === "PIX" ? "PIX" : "CARD";
   const items = Array.isArray(body.items) ? body.items : [];
 
@@ -54,7 +54,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
   const pix = await createTransparentPix({
     amount: totalAmount,
-    description: "GeniusHub - Assinatura",
+    description: "CESST Finance - Assinatura",
     customer: { name: customerName, email: userEmail, taxId: body.taxId || undefined },
     expiresIn: 3600,
     metadata: { userEmail },

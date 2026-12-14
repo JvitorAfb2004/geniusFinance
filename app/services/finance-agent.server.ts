@@ -20,7 +20,7 @@ import {
 
 const MAX_RESULTS = 500;
 let collectionCache = new Map<string, Record<string, unknown>[]>();
-const SYSTEM_PROMPT = `Você é o Agente Financeiro do Genius Finance.
+const SYSTEM_PROMPT = `Você é o Agente Financeiro do CESST Finance.
 Responda em português brasileiro, com objetividade e no máximo 5 linhas por conta.
 Quando houver mais de uma conta, use sempre um título ## Nome da conta para cada uma e nunca misture os valores.
 Ao listar transações (pendentes, do período, etc), SEMPRE use tabelas Markdown com colunas: Descrição | Data | Valor. Nunca use listas com bullets para listar transações — apenas tabelas.

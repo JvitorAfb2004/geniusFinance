@@ -99,7 +99,7 @@ export async function action({ request }: ActionFunctionArgs) {
         // Do not mark a renewal as active when the new charge could not be created.
         const pix = await createTransparentPix({
           amount: previousData.totalAmount,
-          description: "GeniusHub - Renovação",
+          description: "CESST Finance - Renovação",
           customer: { email: eventEmail },
           expiresIn: 3600,
           metadata: { userEmail: eventEmail },

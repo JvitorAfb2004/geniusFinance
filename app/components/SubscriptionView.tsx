@@ -10,7 +10,7 @@ export function SubscriptionView() {
         </div>
         <h2 className="text-xl font-bold text-[#1a1d21]">Plataforma gratuita</h2>
         <p className="text-sm text-[#5f6672] mt-2 leading-relaxed">
-          O Genius Finance está liberado para todos os usuários, sem planos,
+          O CESST Finance está liberado para todos os usuários, sem planos,
           mensalidades ou período de teste. Todos os módulos já estão incluídos.
         </p>
         <Link

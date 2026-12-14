@@ -18,6 +18,17 @@ vi.mock("~/db/index.server", () => ({
   },
 }));
 
+type ActionDataResult = { data?: { error?: string }; init?: { status?: number } };
+
+async function readActionResult(result: unknown): Promise<{ status: number; body: { error?: string } }> {
+  if (result instanceof Response) {
+    const text = await result.text();
+    return { status: result.status, body: text ? JSON.parse(text) : {} };
+  }
+  const value = result as ActionDataResult;
+  return { status: value.init?.status ?? 200, body: value.data ?? {} };
+}
+
 describe("routes/login SSR handlers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -70,11 +81,10 @@ describe("routes/login SSR handlers", () => {
         body: formData,
       });
 
-      const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-      const data = await response.json();
+      const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-      expect(response.status).toBe(400);
-      expect(data.error).toBe("Você precisa aceitar os Termos de Uso e Política de Privacidade.");
+      expect(status).toBe(400);
+      expect(body.error).toBe("Você precisa aceitar os Termos de Uso e Política de Privacidade.");
     });
 
     describe("intent === login", () => {
@@ -92,11 +102,10 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-        const data = await response.json();
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-        expect(response.status).toBe(400);
-        expect(data.error).toBe("Email ou senha incorretos.");
+        expect(status).toBe(400);
+        expect(body.error).toBe("Email ou senha incorretos.");
       });
 
       it("authenticates and creates user session", async () => {
@@ -117,11 +126,11 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
         expect(authenticateUser).toHaveBeenCalledWith("user@example.com", "password123");
         expect(createUserSession).toHaveBeenCalledWith("user-123", "/dashboard");
-        expect(response.status).toBe(302);
+        expect(status).toBe(302);
       });
     });
 
@@ -139,11 +148,10 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-        const data = await response.json();
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-        expect(response.status).toBe(400);
-        expect(data.error).toBe("Nome completo é obrigatório.");
+        expect(status).toBe(400);
+        expect(body.error).toBe("Nome completo é obrigatório.");
       });
 
       it("validates password length >= 8", async () => {
@@ -159,11 +167,10 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-        const data = await response.json();
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-        expect(response.status).toBe(400);
-        expect(data.error).toBe("A senha deve ter no mínimo 8 caracteres.");
+        expect(status).toBe(400);
+        expect(body.error).toBe("A senha deve ter no mínimo 8 caracteres.");
       });
 
       it("rejects malformed emails before querying the database", async () => {
@@ -179,11 +186,10 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-        const data = await response.json();
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-        expect(response.status).toBe(400);
-        expect(data.error).toBe("Informe um email válido.");
+        expect(status).toBe(400);
+        expect(body.error).toBe("Informe um email válido.");
         expect(db.select).not.toHaveBeenCalled();
       });
 
@@ -205,11 +211,10 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
-        const data = await response.json();
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
-        expect(response.status).toBe(400);
-        expect(data.error).toBe("Este email já está em uso.");
+        expect(status).toBe(400);
+        expect(body.error).toBe("Este email já está em uso.");
       });
 
       it("creates user, account, membership and creates session", async () => {
@@ -264,11 +269,11 @@ describe("routes/login SSR handlers", () => {
           body: formData,
         });
 
-        const response = (await action({ request, params: {}, context: {} } as any)) as Response;
+        const { status, body } = await readActionResult(await action({ request, params: {}, context: {} } as any));
 
         expect(hashPassword).toHaveBeenCalledWith("secret123");
         expect(createUserSession).toHaveBeenCalledWith("new-user-id", "/dashboard");
-        expect(response.status).toBe(302);
+        expect(status).toBe(302);
       });
     });
   });

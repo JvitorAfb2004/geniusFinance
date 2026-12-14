@@ -13,9 +13,9 @@ export function LoginVisualPanel() {
       </div>
       <div className="relative z-10 text-center">
         <span className="w-20 h-20 rounded-3xl bg-white text-[#1a1d21] text-3xl font-bold inline-flex items-center justify-center [filter:drop-shadow(0_18px_40px_rgba(0,0,0,0.35))]">
-          G
+          C
         </span>
-        <p className="mt-6 text-4xl font-bold tracking-tight">Genius.</p>
+        <p className="mt-6 text-4xl font-bold tracking-tight">CESST Finance</p>
         <p className="mt-3 text-sm text-white/60 font-medium">Gestão simples e profissional.</p>
       </div>
     </aside>

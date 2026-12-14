@@ -11,10 +11,12 @@ import {
 } from "./auth-direct.server";
 import { db } from "../db/index.server";
 import type { UserSelect } from "../db/schema/users";
+import { computeFirebaseScryptHash, encodeFirebaseScryptHash } from "../lib/firebaseScrypt.server";
 
 vi.mock("../db/index.server", () => ({
   db: {
     select: vi.fn(),
+    update: vi.fn(),
   },
 }));
 
@@ -100,6 +102,45 @@ describe("auth-direct.server", () => {
       const result = await authenticateUser("user@example.com", "wrongPassword");
 
       expect(result).toBeNull();
+    });
+
+    it("authenticates Firebase-imported passwords and upgrades the hash to bcrypt", async () => {
+      const rawPassword = "firebasePassword123";
+      const config = {
+        memCost: 10,
+        rounds: 8,
+        signerKeyB64: Buffer.alloc(64, 7).toString("base64"),
+        saltSeparatorB64: "Bw==",
+      };
+      const saltB64 = Buffer.from("0123456789").toString("base64");
+      const firebaseHash = encodeFirebaseScryptHash(
+        config,
+        saltB64,
+        computeFirebaseScryptHash(rawPassword, saltB64, config),
+      );
+      const mockUser: UserSelect = {
+        id: "22222222-2222-2222-2222-222222222222",
+        email: "migrated@example.com",
+        name: "Migrated",
+        passwordHash: firebaseHash,
+        role: "user",
+        mustChangePassword: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const limitMock = vi.fn().mockResolvedValue([mockUser]);
+      const whereMock = vi.fn().mockReturnValue({ limit: limitMock });
+      const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+      vi.mocked(db.select).mockReturnValue({ from: fromMock } as unknown as ReturnType<typeof db.select>);
+      const setMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+      vi.mocked(db.update).mockReturnValue({ set: setMock } as unknown as ReturnType<typeof db.update>);
+
+      const result = await authenticateUser("migrated@example.com", rawPassword);
+
+      expect(result).not.toBeNull();
+      expect(result?.passwordHash.startsWith("$2")).toBe(true);
+      expect(setMock).toHaveBeenCalledOnce();
     });
   });
 

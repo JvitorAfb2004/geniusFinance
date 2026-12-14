@@ -63,7 +63,7 @@ export default function ValidarDocumentoRoute() {
       <header className="px-5 sm:px-8 py-5 border-b border-border bg-white">
         <Link to="/" className="inline-flex items-center gap-2.5 no-underline">
           <span className="w-9 h-9 rounded-xl bg-primary text-white text-base font-bold flex items-center justify-center">G</span>
-          <span className="font-bold tracking-tight text-lg text-text-primary">Genius.</span>
+          <span className="font-bold tracking-tight text-lg text-text-primary">CESST Finance</span>
         </Link>
       </header>
 
@@ -126,7 +126,7 @@ export default function ValidarDocumentoRoute() {
               </dl>
 
               <p className="mt-6 text-[0.72rem] text-text-muted leading-relaxed">
-                Esta página confirma que o código foi emitido pelo Genius e não foi revogado. Ela não substitui
+                Esta página confirma que o código foi emitido pelo CESST Finance e não foi revogado. Ela não substitui
                 assinatura, reconhecimento de firma ou verificação dos dados do documento original.
               </p>
             </>

@@ -57,7 +57,7 @@ export function Header({
     '/admin/reports': 'Reports',
   };
 
-  const pageTitle = pageTitles[location.pathname] || 'Genius Finance';
+  const pageTitle = pageTitles[location.pathname] || 'CESST Finance';
 
   // Nav do mês só nas telas cujo conteúdo muda com o mês selecionado.
   // Switcher de perfil oculto nas telas cujo conteúdo não depende do escopo.

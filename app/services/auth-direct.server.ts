@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "react-router";
 import { db } from "../db/index.server";
 import { users, type UserSelect } from "../db/schema/users";
+import { isFirebaseScryptHash, verifyFirebaseScryptPassword } from "../lib/firebaseScrypt.server";
 import { commitSession, destroySession, getSession } from "./session.server";
 
 export async function hashPassword(password: string): Promise<string> {
@@ -11,6 +12,9 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  if (isFirebaseScryptHash(hash)) {
+    return verifyFirebaseScryptPassword(password, hash);
+  }
   return bcrypt.compare(password, hash);
 }
 
@@ -30,6 +34,16 @@ export async function authenticateUser(email: string, password: string): Promise
   const isValid = await verifyPassword(password, user.passwordHash);
   if (!isValid) {
     return null;
+  }
+
+  if (isFirebaseScryptHash(user.passwordHash)) {
+    // Seamless upgrade: Firebase-imported hashes become bcrypt after the first successful login.
+    const upgradedHash = await hashPassword(password);
+    await db
+      .update(users)
+      .set({ passwordHash: upgradedHash, updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    return { ...user, passwordHash: upgradedHash };
   }
 
   return user;

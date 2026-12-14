@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { redirect } from "react-router";
+import { data, redirect } from "react-router";
 import { eq } from "drizzle-orm";
 import { db } from "~/db/index.server";
 import { users } from "~/db/schema/users";
@@ -44,7 +44,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const redirectPath = getLoginRedirectPath(url.searchParams.get("redirect"));
 
   if (termsAccepted !== "true") {
-    return Response.json(
+    return data(
       { error: "Você precisa aceitar os Termos de Uso e Política de Privacidade." },
       { status: 400 }
     );
@@ -52,7 +52,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
   if (intent === "login") {
     if (!email || !password) {
-      return Response.json(
+      return data(
         { error: "Email ou senha incorretos." },
         { status: 400 }
       );
@@ -60,7 +60,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     const user = await authenticateUser(email, password);
     if (!user) {
-      return Response.json(
+      return data(
         { error: "Email ou senha incorretos." },
         { status: 400 }
       );
@@ -71,28 +71,28 @@ export async function action({ request }: ActionFunctionArgs) {
 
   if (intent === "register") {
     if (!name) {
-      return Response.json(
+      return data(
         { error: "Nome completo é obrigatório." },
         { status: 400 }
       );
     }
 
     if (!email) {
-      return Response.json(
+      return data(
         { error: "Email é obrigatório." },
         { status: 400 }
       );
     }
 
     if (!isValidEmail(email)) {
-      return Response.json(
+      return data(
         { error: "Informe um email válido." },
         { status: 400 }
       );
     }
 
     if (!password || password.length < 8) {
-      return Response.json(
+      return data(
         { error: "A senha deve ter no mínimo 8 caracteres." },
         { status: 400 }
       );
@@ -105,7 +105,7 @@ export async function action({ request }: ActionFunctionArgs) {
       .limit(1);
 
     if (existingUser) {
-      return Response.json(
+      return data(
         { error: "Este email já está em uso." },
         { status: 400 }
       );
@@ -147,13 +147,13 @@ export async function action({ request }: ActionFunctionArgs) {
     } catch (error) {
       // Concurrent registrations can pass the pre-check and hit the unique index.
       if (isUniqueViolation(error)) {
-        return Response.json({ error: "Este email já está em uso." }, { status: 400 });
+        return data({ error: "Este email já está em uso." }, { status: 400 });
       }
       throw error;
     }
   }
 
-  return Response.json({ error: "Ação inválida." }, { status: 400 });
+  return data({ error: "Ação inválida." }, { status: 400 });
 }
 
 export default function Login() {
@@ -182,10 +182,10 @@ export default function Login() {
           <div className="w-full max-w-md">
             <div className="lg:hidden flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-primary text-white text-base font-bold flex items-center justify-center shrink-0">
-                G
+                C
               </span>
               <span className="font-bold tracking-tight text-lg text-text-primary">
-                Genius.
+                CESST Finance
               </span>
             </div>
             <h1 className="mt-10 mb-8 text-3xl font-bold tracking-tight text-text-primary lg:mt-0">
@@ -200,9 +200,9 @@ export default function Login() {
             />
 
             <p className="mt-8 text-center text-[0.7rem] text-text-muted font-medium tracking-wide">
-              Projeto gratuito feito por{" "}
+              Projeto feito por{" "}
               <a
-                href="https://joaovitorafb.site/"
+                href="https://jvitorafb.site/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:underline"

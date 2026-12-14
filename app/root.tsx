@@ -24,7 +24,7 @@ export const meta: MetaFunction = () => [
   { name: "apple-mobile-web-app-capable", content: "yes" },
   { name: "apple-mobile-web-app-status-bar-style", content: "default" },
   { name: "description", content: "Hub completo para gestão financeira, comercial e de projetos." },
-  { title: "Genius Finance" },
+  { title: "CESST Finance" },
 ];
 
 export const links: LinksFunction = () => [

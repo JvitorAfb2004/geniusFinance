@@ -224,7 +224,7 @@ export default function AppLayout() {
             {isCollapsed ? (
               <span className="w-8 h-8 rounded-lg bg-primary text-white text-sm font-bold flex items-center justify-center mx-auto">G</span>
             ) : (
-              <span className="flex items-center gap-2.5"><span className="w-8 h-8 rounded-lg bg-primary text-white text-sm font-bold flex items-center justify-center">G</span>Genius.</span>
+              <span className="flex items-center gap-2.5"><span className="w-8 h-8 rounded-lg bg-primary text-white text-sm font-bold flex items-center justify-center">C</span>CESST Finance</span>
             )}
             {!isCollapsed && (
               <button aria-label="Fechar menu" className="lg:hidden text-[#9aa1ac] hover:text-[#1a1d21] transition-colors" onClick={() => setIsSidebarOpen(false)}>
