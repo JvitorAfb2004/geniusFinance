@@ -1,10 +1,10 @@
 ﻿import React, { useState } from 'react';
 import { useFinance } from '../hooks/useFinance';
-import { Plus, Trash2, X, Check, Pencil } from 'lucide-react';
+import { Plus, Trash2, Check, Pencil } from 'lucide-react';
 import type { FinancialGoal } from '../types';
 import { motion } from 'motion/react';
 import { AnimatedNumber } from './AnimatedNumber';
-
+import { Modal } from './Modal';
 
 const CAT_LABELS: Record<string, string> = { SAVINGS: 'Reserva', INVESTMENT: 'Investimento', DEBT_PAYOFF: 'Quitar Dívida', PURCHASE: 'Compra' };
 const CAT_COLORS = ['#4fb8b2', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
@@ -16,11 +16,21 @@ export default function GoalsView() {
   const [form, setForm] = useState({ name: '', targetAmount: '', currentAmount: '', deadline: '', category: 'SAVINGS' as FinancialGoal['category'], color: '#4fb8b2' });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [contributionGoal, setContributionGoal] = useState<FinancialGoal | null>(null);
+  const [contributionValue, setContributionValue] = useState('');
+  const [contributionError, setContributionError] = useState<string | null>(null);
+  const [contributing, setContributing] = useState(false);
 
   function resetForm() {
     setForm({ name: '', targetAmount: '', currentAmount: '', deadline: '', category: 'SAVINGS', color: '#4fb8b2' });
     setEditingGoalId(null);
+    setError(null);
     setShowForm(false);
+  }
+
+  function startNew() {
+    resetForm();
+    setShowForm(true);
   }
 
   function startEdit(goal: FinancialGoal) {
@@ -33,6 +43,7 @@ export default function GoalsView() {
       color: goal.color,
     });
     setEditingGoalId(goal.id);
+    setError(null);
     setShowForm(true);
   }
 
@@ -79,6 +90,28 @@ export default function GoalsView() {
     }
   }
 
+  async function handleContribution(event: React.FormEvent) {
+    event.preventDefault();
+    if (!contributionGoal) return;
+    setContributionError(null);
+    const value = parseFloat(contributionValue);
+    if (!Number.isFinite(value) || value <= 0) {
+      setContributionError('Informe um valor de aporte maior que zero.');
+      return;
+    }
+    setContributing(true);
+    try {
+      await updateGoal(contributionGoal.id, { currentAmount: contributionGoal.currentAmount + value });
+      notify('Aporte registrado.', 'success');
+      setContributionGoal(null);
+      setContributionValue('');
+    } catch (submitError) {
+      setContributionError(submitError instanceof Error ? submitError.message : 'Não foi possível registrar o aporte.');
+    } finally {
+      setContributing(false);
+    }
+  }
+
   async function handleDelete(id: string) {
     if (!window.confirm('Excluir esta meta? Esta ação não pode ser desfeita.')) return;
     try {
@@ -91,36 +124,9 @@ export default function GoalsView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-slate-800">Metas Financeiras</h2>
-          <p className="text-sm text-slate-500">Acompanhe seus objetivos de economia e investimento.</p>
-        </div>
-        <button onClick={() => { resetForm(); setShowForm(!showForm); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer flex items-center gap-2 text-sm font-medium"><Plus className="w-4 h-4" /> Nova Meta</button>
+      <div className="flex items-center justify-end">
+        <button onClick={startNew} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer flex items-center gap-2 text-sm font-medium"><Plus className="w-4 h-4" /> Nova Meta</button>
       </div>
-
-      {showForm && (
-        <form onSubmit={(event) => void handleSubmit(event)} className="clay p-5 space-y-3">
-          <h3 className="text-base font-bold text-slate-800">{editingGoalId ? 'Editar Meta' : 'Nova Meta'}</h3>
-          {error && (
-            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
-          )}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <input placeholder="Nome da meta" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
-            <input type="number" placeholder="Valor alvo (R$)" value={form.targetAmount} onChange={(e) => setForm((f) => ({ ...f, targetAmount: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
-            <input type="number" placeholder="Valor atual (R$)" value={form.currentAmount} onChange={(e) => setForm((f) => ({ ...f, currentAmount: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
-            <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
-          </div>
-          <div className="flex items-center gap-3">
-            <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as FinancialGoal['category'] }))} className="border border-slate-200 rounded-lg px-3 py-2 text-sm cursor-pointer">
-              {Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <div className="flex gap-1.5">{CAT_COLORS.map((c) => <button key={c} onClick={() => setForm((f) => ({ ...f, color: c }))} className={`w-6 h-6 rounded-full border-2 cursor-pointer ${form.color === c ? 'border-slate-800 scale-125' : 'border-transparent'}`} style={{ backgroundColor: c }} />)}</div>
-            <button type="submit" disabled={saving} aria-label="Salvar meta" className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer disabled:opacity-50"><Check className="w-4 h-4" /></button>
-            <button type="button" onClick={resetForm} disabled={saving} aria-label="Cancelar meta" className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"><X className="w-5 h-5" /></button>
-          </div>
-        </form>
-      )}
 
       {goals.length === 0 && !showForm && (
         <div className="clay p-12 text-center text-slate-400">Nenhuma meta definida. Crie sua primeira meta!</div>
@@ -164,18 +170,14 @@ export default function GoalsView() {
                 </div>
               </div>
               {pct < 100 && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    placeholder="Aporte"
-                    className="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-sm outline-none"
-                    onKeyDown={async (e) => {
-                      if (e.key === 'Enter') {
-                        const val = parseFloat((e.target as HTMLInputElement).value);
-                        if (val > 0) { await updateGoal(g.id, { currentAmount: g.currentAmount + val }); (e.target as HTMLInputElement).value = ''; }
-                      }
-                    }}
-                  />
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setContributionGoal(g); setContributionValue(''); setContributionError(null); }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Adicionar aporte
+                  </button>
                   <span className="text-xs text-slate-500 whitespace-nowrap">
                     {monthlyNeeded > 0 ? <><AnimatedNumber value={monthlyNeeded} />/mês</> : ''}
                   </span>
@@ -186,6 +188,74 @@ export default function GoalsView() {
           );
         })}
       </div>
+
+      {showForm && (
+        <Modal title={editingGoalId ? 'Editar Meta' : 'Nova Meta'} onClose={resetForm}>
+          <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+            {error && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Nome da meta</label>
+              <input placeholder="Ex.: Reserva de emergência" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Valor alvo (R$)</label>
+                <input type="number" placeholder="0,00" value={form.targetAmount} onChange={(e) => setForm((f) => ({ ...f, targetAmount: e.target.value }))} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Valor atual (R$)</label>
+                <input type="number" placeholder="0,00" value={form.currentAmount} onChange={(e) => setForm((f) => ({ ...f, currentAmount: e.target.value }))} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Prazo</label>
+                <input type="date" value={form.deadline} onChange={(e) => setForm((f) => ({ ...f, deadline: e.target.value }))} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Categoria</label>
+                <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as FinancialGoal['category'] }))} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm cursor-pointer outline-none focus:ring-2 focus:ring-blue-400">
+                  {Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Cor</label>
+              <div className="flex gap-1.5 mt-2">
+                {CAT_COLORS.map((c) => (
+                  <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setForm((f) => ({ ...f, color: c }))} className={`w-6 h-6 rounded-full border-2 cursor-pointer ${form.color === c ? 'border-slate-800 scale-125' : 'border-transparent'}`} style={{ backgroundColor: c }} />
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={resetForm} disabled={saving} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer">
+                <Check className="w-4 h-4" /> {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {contributionGoal && (
+        <Modal title={`Aporte — ${contributionGoal.name}`} onClose={() => { setContributionGoal(null); setContributionValue(''); setContributionError(null); }} maxWidth="max-w-sm">
+          <form onSubmit={(event) => void handleContribution(event)} className="space-y-4">
+            {contributionError && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{contributionError}</p>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Valor do aporte (R$)</label>
+              <input type="number" placeholder="0,00" value={contributionValue} onChange={(e) => setContributionValue(e.target.value)} autoFocus className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-400" />
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={() => { setContributionGoal(null); setContributionValue(''); setContributionError(null); }} disabled={contributing} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={contributing} className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer">
+                <Check className="w-4 h-4" /> {contributing ? 'Salvando...' : 'Adicionar'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

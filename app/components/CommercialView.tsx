@@ -76,16 +76,7 @@ export default function CommercialView() {
   return (
     <div className="flex flex-col h-full gap-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-5 h-5 text-slate-700" />
-            Gestão de Leads
-          </h2>
-          <p className="text-sm text-slate-500 mt-0.5 font-medium">
-            {leads.length} lead{leads.length !== 1 ? 's' : ''} cadastrado{leads.length !== 1 ? 's' : ''}
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
         <div className="flex gap-2">
           <button
             onClick={handleAdd}

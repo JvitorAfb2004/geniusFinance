@@ -65,10 +65,6 @@ export function AdminReportsView() {
   return (
     <div className="max-w-5xl mx-auto">
       <div className="clay overflow-hidden">
-        <div className="p-4 border-b border-[#e2e8f0]">
-          <h2 className="text-lg font-bold text-gray-900">Reports Recebidos</h2>
-          <p className="text-xs text-gray-500">{reports.length} reports</p>
-        </div>
         <div className="max-h-[70vh] overflow-y-auto">
           {reports.length === 0 ? (
             <p className="p-6 text-center text-gray-400 text-sm">Nenhum report recebido.</p>

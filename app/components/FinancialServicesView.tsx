@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save } from 'lucide-react';
 import { useFinance } from '../hooks/useFinance';
 import { formatCurrency } from '../lib/utils';
+import { Modal } from './Modal';
 
 interface FinancialService {
   id: string;
@@ -21,6 +22,7 @@ export function FinancialServicesView() {
   const [name, setName] = useState('');
   const [value, setValue] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const query = scopeQuery(activeScope);
@@ -34,10 +36,20 @@ export function FinancialServicesView() {
 
   useEffect(() => { load(); }, [load]);
 
-  const reset = () => {
+  const closeModal = () => {
     setName('');
     setValue('');
     setEditingId(null);
+    setError(null);
+    setShowModal(false);
+  };
+
+  const openNew = () => {
+    setName('');
+    setValue('');
+    setEditingId(null);
+    setError(null);
+    setShowModal(true);
   };
 
   const save = async (event: React.FormEvent) => {
@@ -63,7 +75,7 @@ export function FinancialServicesView() {
       });
       const json = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
       if (!response.ok || !json.ok) throw new Error(json.error || 'Falha ao salvar');
-      reset();
+      closeModal();
       await load();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Falha ao salvar');
@@ -85,46 +97,21 @@ export function FinancialServicesView() {
     setEditingId(item.id);
     setName(item.name);
     setValue(String(item.value));
+    setError(null);
+    setShowModal(true);
   };
 
   return (
     <div className="flex flex-col gap-5">
-      <form onSubmit={save} className="clay p-5 flex flex-col sm:flex-row sm:items-end gap-3">
-        <div className="flex-1">
-          <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Serviço / procedimento</label>
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Ex.: Limpeza de pele"
-            className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm"
-          />
-        </div>
-        <div className="w-full sm:w-40">
-          <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Valor (R$)</label>
-          <input
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            inputMode="decimal"
-            placeholder="0,00"
-            className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm"
-          />
-        </div>
+      <div className="flex items-center justify-end">
         <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer"
+          type="button"
+          onClick={openNew}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white cursor-pointer"
         >
-          {editingId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {editingId ? 'Salvar' : 'Adicionar'}
+          <Plus className="w-4 h-4" /> Novo serviço
         </button>
-        {editingId && (
-          <button type="button" onClick={reset} className="inline-flex items-center justify-center rounded-xl bg-[#f6f7f9] px-4 py-2.5 text-sm font-bold text-[#5f6672] cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </form>
-
-      {error && <p className="text-sm text-rose-600">{error}</p>}
+      </div>
 
       <div className="clay divide-y divide-[#f3f4f2]">
         {items.length === 0 && <p className="p-5 text-sm text-[#9aa1ac]">Nenhum serviço cadastrado ainda.</p>}
@@ -141,6 +128,44 @@ export function FinancialServicesView() {
           </div>
         ))}
       </div>
+
+      {showModal && (
+        <Modal title={editingId ? 'Editar serviço' : 'Novo serviço'} onClose={closeModal} maxWidth="max-w-md">
+          <form onSubmit={save} className="flex flex-col gap-4">
+            {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+            <div>
+              <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Serviço / procedimento</label>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Ex.: Limpeza de pele"
+                autoFocus
+                className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Valor (R$)</label>
+              <input
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                inputMode="decimal"
+                placeholder="0,00"
+                className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={closeModal} disabled={saving} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer"
+              >
+                <Save className="w-4 h-4" /> {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -72,16 +72,7 @@ export default function ProjectsView() {
   return (
     <div className="flex flex-col h-full gap-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <Kanban className="w-5 h-5 text-primary" />
-            Projetos
-          </h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {projects.length} projeto{projects.length !== 1 ? 's' : ''}
-          </p>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
         <button
           onClick={handleAdd}
           className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm cursor-pointer"

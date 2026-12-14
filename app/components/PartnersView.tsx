@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Save, X, HandCoins } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save, HandCoins } from 'lucide-react';
 import { useFinance } from '../hooks/useFinance';
 import { formatCurrency } from '../lib/utils';
+import { Modal } from './Modal';
 
 interface Partner {
   id: string;
@@ -33,6 +34,7 @@ export function PartnersView() {
   const [commissionType, setCommissionType] = useState<'percent' | 'fixed'>('percent');
   const [commissionValue, setCommissionValue] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const query = scopeQuery(activeScope);
@@ -54,11 +56,22 @@ export function PartnersView() {
 
   useEffect(() => { load(); }, [load]);
 
-  const reset = () => {
+  const closeModal = () => {
     setName('');
     setCommissionType('percent');
     setCommissionValue('');
     setEditingId(null);
+    setError(null);
+    setShowModal(false);
+  };
+
+  const openNew = () => {
+    setName('');
+    setCommissionType('percent');
+    setCommissionValue('');
+    setEditingId(null);
+    setError(null);
+    setShowModal(true);
   };
 
   const save = async (event: React.FormEvent) => {
@@ -85,7 +98,7 @@ export function PartnersView() {
       });
       const json = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
       if (!response.ok || !json.ok) throw new Error(json.error || 'Falha ao salvar');
-      reset();
+      closeModal();
       await load();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Falha ao salvar');
@@ -108,40 +121,23 @@ export function PartnersView() {
     setName(partner.name);
     setCommissionType(partner.commissionType);
     setCommissionValue(String(partner.commissionValue));
+    setError(null);
+    setShowModal(true);
   };
 
   const partnerName = (id: string | null) => partners.find((partner) => partner.id === id)?.name ?? 'Parceiro';
 
   return (
     <div className="flex flex-col gap-5">
-      <form onSubmit={save} className="clay p-5 flex flex-col sm:flex-row sm:items-end gap-3">
-        <div className="flex-1">
-          <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Parceiro / indicador</label>
-          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Breno" className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm" />
-        </div>
-        <div className="w-full sm:w-36">
-          <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Tipo</label>
-          <select value={commissionType} onChange={(event) => setCommissionType(event.target.value === 'fixed' ? 'fixed' : 'percent')} className="mt-1 w-full clay-input px-3 py-2.5 outline-none text-sm">
-            <option value="percent">Percentual (%)</option>
-            <option value="fixed">Valor fixo (R$)</option>
-          </select>
-        </div>
-        <div className="w-full sm:w-36">
-          <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">{commissionType === 'percent' ? 'Comissão (%)' : 'Comissão (R$)'}</label>
-          <input value={commissionValue} onChange={(event) => setCommissionValue(event.target.value)} inputMode="decimal" placeholder="0" className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm" />
-        </div>
-        <button type="submit" disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer">
-          {editingId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {editingId ? 'Salvar' : 'Adicionar'}
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={openNew}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white cursor-pointer"
+        >
+          <Plus className="w-4 h-4" /> Novo parceiro
         </button>
-        {editingId && (
-          <button type="button" onClick={reset} className="inline-flex items-center justify-center rounded-xl bg-[#f6f7f9] px-4 py-2.5 text-sm font-bold text-[#5f6672] cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </form>
-
-      {error && <p className="text-sm text-rose-600">{error}</p>}
+      </div>
 
       <div className="clay divide-y divide-[#f3f4f2]">
         {partners.length === 0 && <p className="p-5 text-sm text-[#9aa1ac]">Nenhum parceiro cadastrado ainda.</p>}
@@ -175,6 +171,35 @@ export function PartnersView() {
           ))}
         </div>
       </div>
+
+      {showModal && (
+        <Modal title={editingId ? 'Editar parceiro' : 'Novo parceiro'} onClose={closeModal} maxWidth="max-w-md">
+          <form onSubmit={save} className="flex flex-col gap-4">
+            {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+            <div>
+              <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Parceiro / indicador</label>
+              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex.: Breno" autoFocus className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm" />
+            </div>
+            <div>
+              <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">Tipo</label>
+              <select value={commissionType} onChange={(event) => setCommissionType(event.target.value === 'fixed' ? 'fixed' : 'percent')} className="mt-1 w-full clay-input px-3 py-2.5 outline-none text-sm">
+                <option value="percent">Percentual (%)</option>
+                <option value="fixed">Valor fixo (R$)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[0.68rem] font-bold text-[#9aa1ac] uppercase tracking-[0.06em]">{commissionType === 'percent' ? 'Comissão (%)' : 'Comissão (R$)'}</label>
+              <input value={commissionValue} onChange={(event) => setCommissionValue(event.target.value)} inputMode="decimal" placeholder="0" className="mt-1 w-full clay-input px-4 py-2.5 outline-none text-sm" />
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={closeModal} disabled={saving} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+              <button type="submit" disabled={saving} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1d21] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer">
+                <Save className="w-4 h-4" /> {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

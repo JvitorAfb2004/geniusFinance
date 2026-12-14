@@ -2,6 +2,7 @@
 import { useFinance } from '../hooks/useFinance';
 import { LogOut, User, Shield, DownloadCloud, Pencil, Trash2, Plus, X, Check, Users, BellRing, Building2, Mail, UserPlus } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import { Modal } from './Modal';
 import type { Category, DRESection, LeadOption, AccountRole, AccountMember, MemberPermissions } from '../types';
 import { PermissionsModal } from './PermissionsModal';
 import { SECTION_LABELS } from '../lib/categories';
@@ -59,7 +60,7 @@ export function SettingsView() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<Exclude<AccountRole, 'owner'>>('member');
   const [sendingInvite, setSendingInvite] = useState(false);
-  const [inviteDone, setInviteDone] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
   const [cancelingInviteId, setCancelingInviteId] = useState<string | null>(null);
   const [savingAccountSetting, setSavingAccountSetting] = useState(false);
   const [accountSettingSaved, setAccountSettingSaved] = useState(false);
@@ -116,6 +117,7 @@ export function SettingsView() {
     if (!showNewOption || !newOptionValue.trim()) return;
     await addLeadOption(showNewOption, newOptionValue.trim(), showNewOption === 'status' ? newOptionColor : undefined);
     setNewOptionValue('');
+    setNewOptionColor('#4fb8b2');
     setShowNewOption(null);
   };
 
@@ -124,37 +126,48 @@ export function SettingsView() {
       <div className="px-4 py-3 bg-slate-50/60 flex items-center justify-between border-b border-slate-100/80">
         <span className="text-[0.7rem] font-bold text-slate-500 uppercase tracking-wider">{label}</span>
         <button
-          onClick={() => { setShowNewOption(showNewOption === field ? null : field); setNewOptionValue(''); setNewOptionColor('#4fb8b2'); }}
+          onClick={() => { setShowNewOption(field); setNewOptionValue(''); setNewOptionColor('#4fb8b2'); }}
           className="text-xs text-slate-600 hover:text-slate-800 font-semibold cursor-pointer flex items-center gap-1 transition-colors"
         >
           <Plus className="w-3 h-3" /> Adicionar
         </button>
       </div>
       {showNewOption === field && (
-        <div className="px-4 py-3 bg-slate-50/30 border-b border-slate-100 flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <input
-            type="text"
-            placeholder={`Nova opção`}
-            value={newOptionValue}
-            onChange={(e) => setNewOptionValue(e.target.value)}
-            className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25 transition-all"
-            autoFocus
-            onKeyDown={(e) => { if (e.key === 'Enter') handleAddOption(); if (e.key === 'Escape') setShowNewOption(null); }}
-          />
-          {field === 'status' && (
-            <div className="flex gap-1">
-              {STATUS_COLORS.slice(0, 6).map((c) => (
-                <button key={c} type="button" onClick={() => setNewOptionColor(c)}
-                  className={`w-5 h-5 rounded-full border-2 cursor-pointer transition-all ${newOptionColor === c ? 'border-slate-800 scale-110' : 'border-transparent'}`}
-                  style={{ backgroundColor: c }} />
-              ))}
+        <Modal title={`Nova opção — ${label}`} onClose={() => setShowNewOption(null)} maxWidth="max-w-sm">
+          <div className="flex flex-col gap-4">
+            <div>
+              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Opção</label>
+              <input
+                type="text"
+                placeholder="Nova opção"
+                value={newOptionValue}
+                onChange={(e) => setNewOptionValue(e.target.value)}
+                className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25 transition-all"
+                autoFocus
+                onKeyDown={(e) => { if (e.key === 'Enter') handleAddOption(); }}
+              />
             </div>
-          )}
-          <button onClick={handleAddOption} disabled={!newOptionValue.trim()}
-            className="px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs hover:bg-slate-800 disabled:opacity-50 cursor-pointer transition-all">
-            <Check className="w-3.5 h-3.5" />
-          </button>
-        </div>
+            {field === 'status' && (
+              <div>
+                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Cor</label>
+                <div className="flex gap-1.5 mt-2">
+                  {STATUS_COLORS.slice(0, 6).map((c) => (
+                    <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setNewOptionColor(c)}
+                      className={`w-5 h-5 rounded-full border-2 cursor-pointer transition-all ${newOptionColor === c ? 'border-slate-800 scale-110' : 'border-transparent'}`}
+                      style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={() => setShowNewOption(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+              <button onClick={handleAddOption} disabled={!newOptionValue.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer transition-all">
+                <Check className="w-4 h-4" /> Adicionar
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
       {options.map((opt) => (
         <div key={opt.id} className="px-4 py-3 flex items-center justify-between border-t border-slate-50 hover:bg-slate-50/20 transition-colors">
@@ -251,7 +264,7 @@ export function SettingsView() {
                   <Shield className="text-slate-500 w-5 h-5 shrink-0" />
                   <div>
                     <p className="font-semibold text-slate-700 text-sm">Segurança da Conta</p>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">Autenticado via Google Cloud.</p>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">Autenticado por e-mail e senha.</p>
                   </div>
                 </div>
                 <span className="text-[0.65rem] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200/50">Seguro</span>
@@ -358,40 +371,47 @@ export function SettingsView() {
                 </div>
 
                 {showNewAccount && (
-                  <div className="px-3 py-2 bg-blue-50 border-b border-blue-100 flex items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Nome da empresa"
-                      value={newAccountName}
-                      onChange={(e) => setNewAccountName(e.target.value)}
-                      className="flex-1 px-2 py-1 border border-gray-200 rounded text-sm outline-none"
-                      autoFocus
-                      onKeyDown={async (e) => {
-                        if (e.key === 'Enter' && newAccountName.trim()) {
-                          setCreatingAccount(true);
-                          await createAccount(newAccountName.trim());
-                          setNewAccountName('');
-                          setShowNewAccount(false);
-                          setCreatingAccount(false);
-                        }
-                        if (e.key === 'Escape') { setShowNewAccount(false); setNewAccountName(''); }
-                      }}
-                    />
-                    <button
-                      onClick={async () => {
-                        if (!newAccountName.trim()) return;
-                        setCreatingAccount(true);
-                        await createAccount(newAccountName.trim());
-                        setNewAccountName('');
-                        setShowNewAccount(false);
-                        setCreatingAccount(false);
-                      }}
-                      disabled={!newAccountName.trim() || creatingAccount}
-                      className="px-2 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
-                    >
-                      {creatingAccount ? '...' : <Check className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
+                  <Modal title="Nova Empresa" onClose={() => { setShowNewAccount(false); setNewAccountName(''); }} maxWidth="max-w-sm">
+                    <div className="flex flex-col gap-4">
+                      <div>
+                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome da empresa</label>
+                        <input
+                          type="text"
+                          placeholder="Nome da empresa"
+                          value={newAccountName}
+                          onChange={(e) => setNewAccountName(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-primary"
+                          autoFocus
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter' && newAccountName.trim()) {
+                              setCreatingAccount(true);
+                              await createAccount(newAccountName.trim());
+                              setNewAccountName('');
+                              setShowNewAccount(false);
+                              setCreatingAccount(false);
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                        <button type="button" onClick={() => { setShowNewAccount(false); setNewAccountName(''); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+                        <button
+                          onClick={async () => {
+                            if (!newAccountName.trim()) return;
+                            setCreatingAccount(true);
+                            await createAccount(newAccountName.trim());
+                            setNewAccountName('');
+                            setShowNewAccount(false);
+                            setCreatingAccount(false);
+                          }}
+                          disabled={!newAccountName.trim() || creatingAccount}
+                          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          {creatingAccount ? '...' : 'Criar empresa'}
+                        </button>
+                      </div>
+                    </div>
+                  </Modal>
                 )}
 
                 {accounts.length === 0 ? (
@@ -516,57 +536,68 @@ export function SettingsView() {
                 </div>
               )}
 
-              {/* Invite member form (only for owner/admin viewing their account) */}
+              {/* Invite member (only for owner/admin viewing their account) */}
               {activeScope.type === 'ACCOUNT' && (activeScope.role === 'owner' || activeScope.role === 'admin') && (
-                <div className="border border-gray-100 rounded-lg overflow-hidden">
-                  <div className="px-3 py-2 bg-gray-50">
-                    <span className="text-xs font-semibold text-gray-500 uppercase">Convidar Membro</span>
-                  </div>
-                  <div className="px-3 py-3 flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="email"
-                      placeholder="Email do usuário"
-                      value={inviteEmail}
-                      onChange={(e) => { setInviteEmail(e.target.value); setInviteDone(false); }}
-                      className="flex-1 px-3 py-1.5 border border-gray-200 rounded text-sm outline-none"
-                      onKeyDown={async (e) => {
-                        if (e.key === 'Enter' && inviteEmail.trim()) {
-                          setSendingInvite(true);
-                          await inviteMember(inviteEmail.trim(), inviteRole);
-                          setSendingInvite(false);
-                          setInviteDone(true);
-                          setInviteEmail('');
-                        }
-                      }}
-                    />
-                    <select
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as Exclude<AccountRole, 'owner'>)}
-                      className="px-2 py-1.5 border border-gray-200 rounded text-xs outline-none cursor-pointer"
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="member">Membro</option>
-                    </select>
+                <>
+                  <div className="flex justify-end">
                     <button
-                      onClick={async () => {
-                        if (!inviteEmail.trim()) return;
-                        setSendingInvite(true);
-                        await inviteMember(inviteEmail.trim(), inviteRole);
-                        setSendingInvite(false);
-                        setInviteDone(true);
-                        setInviteEmail('');
-                      }}
-                      disabled={!inviteEmail.trim() || sendingInvite}
-                      className="px-4 py-1.5 bg-blue-600 text-white rounded text-xs font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+                      onClick={() => { setInviteEmail(''); setInviteRole('member'); setShowInviteModal(true); }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 cursor-pointer"
                     >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      {sendingInvite ? '...' : 'Convidar'}
+                      <UserPlus className="w-3.5 h-3.5" /> Convidar membro
                     </button>
                   </div>
-                  {inviteDone && (
-                    <div className="px-3 pb-2 text-xs text-emerald-600 font-medium">Convite enviado com sucesso.</div>
+                  {showInviteModal && (
+                    <Modal title="Convidar Membro" onClose={() => setShowInviteModal(false)} maxWidth="max-w-sm">
+                      <div className="flex flex-col gap-4">
+                        <div>
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Email do usuário</label>
+                          <input
+                            type="email"
+                            placeholder="Email do usuário"
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            autoFocus
+                            className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Papel</label>
+                          <select
+                            value={inviteRole}
+                            onChange={(e) => setInviteRole(e.target.value as Exclude<AccountRole, 'owner'>)}
+                            className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none cursor-pointer bg-white"
+                          >
+                            <option value="admin">Admin</option>
+                            <option value="member">Membro</option>
+                          </select>
+                        </div>
+                        <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                          <button type="button" onClick={() => setShowInviteModal(false)} disabled={sendingInvite} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+                          <button
+                            onClick={async () => {
+                              if (!inviteEmail.trim()) return;
+                              setSendingInvite(true);
+                              try {
+                                await inviteMember(inviteEmail.trim(), inviteRole);
+                                setShowInviteModal(false);
+                                setInviteEmail('');
+                                notify('Convite enviado com sucesso.', 'success');
+                              } finally {
+                                setSendingInvite(false);
+                              }
+                            }}
+                            disabled={!inviteEmail.trim() || sendingInvite}
+                            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            {sendingInvite ? '...' : 'Convidar'}
+                          </button>
+                        </div>
+                      </div>
+                    </Modal>
                   )}
-                </div>
+                </>
               )}
 
               {/* Pending invites for this account */}
@@ -663,31 +694,37 @@ export function SettingsView() {
             <div className="flex flex-col gap-4">
               <h3 className="text-[0.7rem] font-bold text-slate-400 uppercase tracking-wider mb-1">Categorias (DRE)</h3>
 
-              {showNewCat ? (
-                <div className="p-4 bg-slate-50/50 rounded-2xl border border-slate-100 space-y-3">
-                  <div className="flex gap-2 flex-wrap sm:flex-nowrap">
-                    <input type="text" placeholder="Nome da categoria" value={newCatName}
-                      onChange={(e) => setNewCatName(e.target.value)}
-                      className="flex-1 px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25 transition-all" autoFocus />
-                    <select value={newCatSection} onChange={(e) => setNewCatSection(e.target.value as DRESection)}
-                      className="px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none cursor-pointer bg-white transition-all">
-                      <option value="RECEITA">Receita</option>
-                      <option value="CUSTOS">Custos</option>
-                      <option value="DESPESAS">Despesas</option>
-                    </select>
+              <button onClick={() => setShowNewCat(true)}
+                className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-800 font-semibold cursor-pointer p-2 w-fit transition-colors">
+                <Plus className="w-4 h-4" /> Nova categoria
+              </button>
+
+              {showNewCat && (
+                <Modal title="Nova categoria" onClose={() => { setShowNewCat(false); setNewCatName(''); }} maxWidth="max-w-sm">
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Nome</label>
+                      <input type="text" placeholder="Nome da categoria" value={newCatName}
+                        onChange={(e) => setNewCatName(e.target.value)}
+                        className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25 transition-all" autoFocus />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Seção</label>
+                      <select value={newCatSection} onChange={(e) => setNewCatSection(e.target.value as DRESection)}
+                        className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none cursor-pointer bg-white transition-all">
+                        <option value="RECEITA">Receita</option>
+                        <option value="CUSTOS">Custos</option>
+                        <option value="DESPESAS">Despesas</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                      <button type="button" onClick={() => { setShowNewCat(false); setNewCatName(''); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+                      <button onClick={async () => { if (!newCatName.trim()) return; await addCategory(newCatName.trim(), newCatSection); setNewCatName(''); setShowNewCat(false); }}
+                        disabled={!newCatName.trim()}
+                        className="text-xs font-semibold px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer transition-all">Adicionar</button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button onClick={async () => { if (!newCatName.trim()) return; await addCategory(newCatName.trim(), newCatSection); setNewCatName(''); setShowNewCat(false); }}
-                      disabled={!newCatName.trim()}
-                      className="text-xs font-semibold px-4 py-2 bg-slate-900 text-white rounded-xl hover:bg-slate-800 disabled:opacity-50 cursor-pointer transition-all">Adicionar</button>
-                    <button onClick={() => setShowNewCat(false)} className="text-xs font-semibold px-4 py-2 text-slate-500 hover:text-slate-800 cursor-pointer transition-colors">Cancelar</button>
-                  </div>
-                </div>
-              ) : (
-                <button onClick={() => setShowNewCat(true)}
-                  className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-800 font-semibold cursor-pointer p-2 w-fit transition-colors">
-                  <Plus className="w-4 h-4" /> Nova categoria
-                </button>
+                </Modal>
               )}
 
               <div className="space-y-3">
@@ -699,38 +736,50 @@ export function SettingsView() {
                       <div className="px-3 py-1.5 bg-gray-50 text-xs font-semibold text-gray-500 uppercase">{SECTION_LABELS[section]}</div>
                       {sectionCats.map((cat) => (
                         <div key={cat.id} className="px-3 py-2 flex items-center justify-between border-t border-gray-50 hover:bg-gray-50/50">
-                          {editingCatId === cat.id ? (
-                            <div className="flex items-center gap-2 flex-1">
-                              <input type="text" value={editCatName} onChange={(e) => setEditCatName(e.target.value)}
-                                className="flex-1 px-2 py-1 border border-gray-300 rounded text-sm outline-none" autoFocus />
-                              <select value={editCatSection} onChange={(e) => setEditCatSection(e.target.value as DRESection)}
-                                className="px-2 py-1 border border-gray-300 rounded text-xs outline-none cursor-pointer">
-                                <option value="RECEITA">Receita</option>
-                                <option value="CUSTOS">Custos</option>
-                                <option value="DESPESAS">Despesas</option>
-                              </select>
-                              <button onClick={async () => { if (editCatName.trim()) { await updateCategory(cat.id, { name: editCatName.trim(), section: editCatSection }); } setEditingCatId(null); }}
-                                className="text-emerald-600 hover:text-emerald-700 cursor-pointer"><Check className="w-4 h-4" /></button>
-                              <button onClick={() => setEditingCatId(null)} className="text-red-500 hover:text-red-600 cursor-pointer"><X className="w-4 h-4" /></button>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="text-sm text-gray-700">{cat.name}{!cat.isDefault && <span className="text-xs text-gray-400 ml-1">*</span>}</span>
-                              <div className="flex items-center gap-2">
-                                <button onClick={() => { setEditingCatId(cat.id); setEditCatName(cat.name); setEditCatSection(cat.section); }}
-                                  className="text-gray-400 hover:text-blue-600 cursor-pointer"><Pencil className="w-3.5 h-3.5" /></button>
-                                {!cat.isDefault && (
-                                  <button onClick={() => setConfirmDeleteCat(cat)} className="text-gray-400 hover:text-red-500 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                                )}
-                              </div>
-                            </>
-                          )}
+                          <span className="text-sm text-gray-700">{cat.name}{!cat.isDefault && <span className="text-xs text-gray-400 ml-1">*</span>}</span>
+                          <div className="flex items-center gap-2">
+                            <button onClick={() => { setEditingCatId(cat.id); setEditCatName(cat.name); setEditCatSection(cat.section); }}
+                              className="text-gray-400 hover:text-blue-600 cursor-pointer"><Pencil className="w-3.5 h-3.5" /></button>
+                            {!cat.isDefault && (
+                              <button onClick={() => setConfirmDeleteCat(cat)} className="text-gray-400 hover:text-red-500 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
                   );
                 })}
               </div>
+
+              {editingCatId && (
+                <Modal title="Editar categoria" onClose={() => setEditingCatId(null)} maxWidth="max-w-sm">
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Nome</label>
+                      <input type="text" value={editCatName} onChange={(e) => setEditCatName(e.target.value)} autoFocus
+                        className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400/25" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Seção</label>
+                      <select value={editCatSection} onChange={(e) => setEditCatSection(e.target.value as DRESection)}
+                        className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-xl text-sm outline-none cursor-pointer bg-white">
+                        <option value="RECEITA">Receita</option>
+                        <option value="CUSTOS">Custos</option>
+                        <option value="DESPESAS">Despesas</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                      <button type="button" onClick={() => setEditingCatId(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+                      <button
+                        onClick={async () => { if (editCatName.trim()) { await updateCategory(editingCatId, { name: editCatName.trim(), section: editCatSection }); } setEditingCatId(null); }}
+                        disabled={!editCatName.trim()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer">
+                        <Check className="w-4 h-4" /> Salvar
+                      </button>
+                    </div>
+                  </div>
+                </Modal>
+              )}
             </div>
           )}
 
@@ -738,65 +787,83 @@ export function SettingsView() {
             <div className="flex flex-col gap-4">
               <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider">Tags</h3>
 
-              {showNewTag ? (
-                <div className="p-3 bg-blue-50 rounded-lg border border-blue-100 space-y-2">
-                  <input type="text" placeholder="Nome da tag" value={newTagName}
-                    onChange={(e) => setNewTagName(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-gray-300 rounded text-sm outline-none" autoFocus />
-                  <div className="flex gap-1.5 flex-wrap">
-                    {TAG_COLORS.map((c) => (
-                      <button key={c} type="button" onClick={() => setNewTagColor(c)}
-                        className={`w-6 h-6 rounded-full border-2 transition-colors cursor-pointer ${newTagColor === c ? 'border-slate-800 scale-125' : 'border-transparent'}`}
-                        style={{ backgroundColor: c }} />
-                    ))}
+              <button onClick={() => { setNewTagName(''); setNewTagColor('#4fb8b2'); setShowNewTag(true); }} className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-700 font-medium cursor-pointer p-2 w-fit">
+                <Plus className="w-4 h-4" /> Nova tag
+              </button>
+
+              {showNewTag && (
+                <Modal title="Nova tag" onClose={() => { setShowNewTag(false); setNewTagName(''); }} maxWidth="max-w-sm">
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome da tag</label>
+                      <input type="text" placeholder="Nome da tag" value={newTagName}
+                        onChange={(e) => setNewTagName(e.target.value)}
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-primary" autoFocus />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Cor</label>
+                      <div className="flex gap-1.5 flex-wrap mt-2">
+                        {TAG_COLORS.map((c) => (
+                          <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setNewTagColor(c)}
+                            className={`w-6 h-6 rounded-full border-2 transition-colors cursor-pointer ${newTagColor === c ? 'border-slate-800 scale-125' : 'border-transparent'}`}
+                            style={{ backgroundColor: c }} />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+                      <button type="button" onClick={() => { setShowNewTag(false); setNewTagName(''); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+                      <button onClick={async () => { if (!newTagName.trim()) return; await addTag(newTagName.trim(), newTagColor); setNewTagName(''); setShowNewTag(false); }}
+                        disabled={!newTagName.trim()}
+                        className="text-xs px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Adicionar</button>
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <button onClick={async () => { if (!newTagName.trim()) return; await addTag(newTagName.trim(), newTagColor); setNewTagName(''); setShowNewTag(false); }}
-                      disabled={!newTagName.trim()}
-                      className="text-xs px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Adicionar</button>
-                    <button onClick={() => setShowNewTag(false)} className="text-xs px-3 py-1 text-gray-500 hover:text-gray-700 cursor-pointer">Cancelar</button>
-                  </div>
-                </div>
-              ) : (
-                <button onClick={() => setShowNewTag(true)} className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-700 font-medium cursor-pointer p-2">
-                  <Plus className="w-4 h-4" /> Nova tag
-                </button>
+                </Modal>
               )}
 
               <div className="flex flex-wrap gap-2">
                 {tags.map((tag) => (
-                  editingTagId === tag.id ? (
-                    <div key={tag.id} className="p-2 bg-blue-50 rounded-lg border border-blue-100 space-y-2 w-full">
+                  <span key={tag.id} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-white cursor-pointer group"
+                    style={{ backgroundColor: tag.color }} onClick={() => { setEditingTagId(tag.id); setEditTagName(tag.name); setEditTagColor(tag.color); }}
+                    title="Clique para editar">
+                    {tag.name}
+                    <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </span>
+                ))}
+                {tags.length === 0 && <span className="text-sm text-gray-400">Nenhuma tag criada.</span>}
+              </div>
+
+              {editingTagId && (
+                <Modal title="Editar tag" onClose={() => setEditingTagId(null)} maxWidth="max-w-sm">
+                  <div className="flex flex-col gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Nome da tag</label>
                       <input type="text" value={editTagName}
                         onChange={(e) => setEditTagName(e.target.value)}
-                        className="w-full px-3 py-1.5 border border-gray-300 rounded text-sm outline-none" autoFocus />
-                      <div className="flex gap-1.5 flex-wrap">
+                        className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-primary" autoFocus />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Cor</label>
+                      <div className="flex gap-1.5 flex-wrap mt-2">
                         {TAG_COLORS.map((c) => (
-                          <button key={c} type="button" onClick={() => setEditTagColor(c)}
+                          <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setEditTagColor(c)}
                             className={`w-5 h-5 rounded-full border-2 transition-colors cursor-pointer ${editTagColor === c ? 'border-slate-800 scale-125' : 'border-transparent'}`}
                             style={{ backgroundColor: c }} />
                         ))}
                       </div>
-                      <div className="flex gap-2">
-                        <button onClick={async () => { if (!editTagName.trim()) return; await updateTag(tag.id, { name: editTagName.trim(), color: editTagColor }); setEditingTagId(null); }}
+                    </div>
+                    <div className="flex items-center gap-3 pt-2 border-t border-gray-100">
+                      <button onClick={() => { deleteTag(editingTagId); setEditingTagId(null); }}
+                        className="text-xs px-3 py-2 text-red-500 hover:text-red-700 cursor-pointer">Excluir</button>
+                      <div className="flex gap-3 ml-auto">
+                        <button type="button" onClick={() => setEditingTagId(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 cursor-pointer">Cancelar</button>
+                        <button onClick={async () => { if (!editTagName.trim()) return; await updateTag(editingTagId, { name: editTagName.trim(), color: editTagColor }); setEditingTagId(null); }}
                           disabled={!editTagName.trim()}
-                          className="text-xs px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Salvar</button>
-                        <button onClick={() => setEditingTagId(null)} className="text-xs px-3 py-1 text-gray-500 hover:text-gray-700 cursor-pointer">Cancelar</button>
-                        <button onClick={() => { deleteTag(tag.id); setEditingTagId(null); }}
-                          className="text-xs px-3 py-1 text-red-500 hover:text-red-700 cursor-pointer ml-auto">Excluir</button>
+                          className="text-xs px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 cursor-pointer">Salvar</button>
                       </div>
                     </div>
-                  ) : (
-                    <span key={tag.id} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium text-white cursor-pointer group"
-                      style={{ backgroundColor: tag.color }} onClick={() => { setEditingTagId(tag.id); setEditTagName(tag.name); setEditTagColor(tag.color); }}
-                      title="Clique para editar">
-                      {tag.name}
-                      <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </span>
-                  )
-                ))}
-                {tags.length === 0 && <span className="text-sm text-gray-400">Nenhuma tag criada.</span>}
-              </div>
+                  </div>
+                </Modal>
+              )}
             </div>
           )}
 

@@ -5,7 +5,8 @@ import { SECTION_LABELS } from '../lib/categories';
 import type { DRESection, Budget } from '../types';
 import { isSameMonth, parseISO, eachMonthOfInterval, startOfYear, endOfYear, format, getYear, getMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { ChevronDown, ChevronRight, Edit2, Check, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit2, Check } from 'lucide-react';
+import { Modal } from './Modal';
 
 
 type CellEdit = { categoryId: string; month: number } | null;
@@ -88,11 +89,6 @@ export default function BudgetView() {
     }
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === 'Enter') confirmEdit();
-    if (e.key === 'Escape') cancelEdit();
-  }
-
   function toggleSection(section: string) {
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }));
   }
@@ -136,10 +132,7 @@ export default function BudgetView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-800">Orçamento {year}</h2>
-        </div>
+      <div className="flex items-center justify-end flex-wrap gap-3">
         {error && (
           <p role="alert" className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
             {error}
@@ -224,7 +217,6 @@ export default function BudgetView() {
                         </td>
                         {allMonths.map((_, i) => {
                           const cell = getCell(cat.id, i);
-                          const isEditing = editing?.categoryId === cat.id && editing?.month === i;
                           const isCurrent = i === currentMonthIndex;
                           return (
                             <td
@@ -234,43 +226,24 @@ export default function BudgetView() {
                                 isCurrent ? "bg-slate-50/10 border-x border-slate-100/40" : ""
                               )}
                             >
-                              {isEditing ? (
-                                <div className="flex items-center gap-1 justify-center">
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={editValue}
-                                    onChange={(e) => setEditValue(e.target.value)}
-                                    onKeyDown={handleKeyDown}
-                                    disabled={saving}
-                                    aria-label="Valor planejado"
-                                    className="w-24 px-2 py-1.5 border border-slate-200 focus:border-slate-800 rounded-lg text-xs text-center focus:outline-none focus:ring-4 focus:ring-slate-900/5 transition-all font-mono disabled:opacity-60"
-                                    placeholder="0,00"
-                                    autoFocus
-                                  />
-                                  <button onClick={() => void confirmEdit()} disabled={saving} aria-label="Salvar valor" className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer disabled:opacity-50"><Check className="w-3.5 h-3.5" /></button>
-                                  <button onClick={cancelEdit} disabled={saving} aria-label="Cancelar edição" className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"><X className="w-3.5 h-3.5" /></button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => startEdit(cat.id, i, cell.planned)}
-                                  className="w-full text-center hover:bg-slate-50/85 rounded-lg px-2 py-1.5 transition-all duration-200 group cursor-pointer flex items-center justify-center gap-1 min-h-[30px]"
-                                >
-                                  <span className={cell.planned > 0 ? 'font-semibold text-slate-700' : 'text-slate-300'}>
-                                    {cell.planned > 0 ? formatCurrency(cell.planned) : '--'}
-                                  </span>
-                                  <span className="text-slate-300 mx-0.5">/</span>
-                                  <span className={
-                                    cell.actual !== 0
-                                      ? (cat.section === 'RECEITA' ? (cell.actual >= 0 ? 'text-emerald-600 font-medium' : 'text-red-500 font-medium') : 'text-red-500 font-medium')
-                                      : 'text-slate-300'
-                                  }>
-                                    {cell.actual !== 0 ? formatCurrency(Math.abs(cell.actual)) : '--'}
-                                  </span>
-                                  <Edit2 className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ml-1 shrink-0" />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => startEdit(cat.id, i, cell.planned)}
+                                className="w-full text-center hover:bg-slate-50/85 rounded-lg px-2 py-1.5 transition-all duration-200 group cursor-pointer flex items-center justify-center gap-1 min-h-[30px]"
+                              >
+                                <span className={cell.planned > 0 ? 'font-semibold text-slate-700' : 'text-slate-300'}>
+                                  {cell.planned > 0 ? formatCurrency(cell.planned) : '--'}
+                                </span>
+                                <span className="text-slate-300 mx-0.5">/</span>
+                                <span className={
+                                  cell.actual !== 0
+                                    ? (cat.section === 'RECEITA' ? (cell.actual >= 0 ? 'text-emerald-600 font-medium' : 'text-red-500 font-medium') : 'text-red-500 font-medium')
+                                    : 'text-slate-300'
+                                }>
+                                  {cell.actual !== 0 ? formatCurrency(Math.abs(cell.actual)) : '--'}
+                                </span>
+                                <Edit2 className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200 ml-1 shrink-0" />
+                              </button>
                             </td>
                           );
                         })}
@@ -337,17 +310,9 @@ export default function BudgetView() {
                     <div key={cat.id} className="px-4 py-3 border-b border-slate-50 flex items-center justify-between gap-3">
                       <span className="text-[0.78rem] font-medium text-slate-700 truncate flex-1">{cat.name}</span>
                       <div className="text-right shrink-0">
-                        {editing && editing.categoryId === cat.id && editing.month === mobileMonth ? (
-                          <div className="flex items-center gap-1">
-                            <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} onKeyDown={handleKeyDown} className="w-16 px-1.5 py-0.5 text-xs border border-slate-300 rounded outline-none focus:ring-2 focus:ring-primary/30" autoFocus />
-                            <button onClick={confirmEdit} className="p-1 text-blue-600 hover:text-blue-800 cursor-pointer"><Check className="w-3 h-3" /></button>
-                            <button onClick={cancelEdit} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"><X className="w-3 h-3" /></button>
-                          </div>
-                        ) : (
-                          <button onClick={() => startEdit(cat.id, mobileMonth, cell.planned)} className="text-slate-400 hover:text-slate-700 cursor-pointer bg-transparent border-none text-xs font-mono">
-                            {formatCurrency(cell.planned)}
-                          </button>
-                        )}
+                        <button onClick={() => startEdit(cat.id, mobileMonth, cell.planned)} className="text-slate-400 hover:text-slate-700 cursor-pointer bg-transparent border-none text-xs font-mono">
+                          {formatCurrency(cell.planned)}
+                        </button>
                         <div className="text-[0.62rem] mt-0.5">
                           <span className={cell.actual >= 0 ? 'text-emerald-600' : 'text-red-500'}>
                             {formatCurrency(cell.actual)}
@@ -369,6 +334,43 @@ export default function BudgetView() {
           </div>
         </div>
       </div>
+
+      {editing && (
+        <Modal
+          title="Editar orçamento"
+          onClose={cancelEdit}
+          maxWidth="max-w-sm"
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-slate-600">
+              <strong>{categories.find((c) => c.id === editing.categoryId)?.name || 'Categoria'}</strong>
+              {' · '}
+              {format(allMonths[editing.month], "MMMM 'de' yyyy", { locale: ptBR })}
+            </p>
+            <div>
+              <label className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Valor planejado (R$)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void confirmEdit(); }}
+                disabled={saving}
+                placeholder="0,00"
+                autoFocus
+                className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-slate-800 focus:ring-2 focus:ring-slate-900/5 font-mono disabled:opacity-60"
+              />
+            </div>
+            {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
+            <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <button type="button" onClick={cancelEdit} disabled={saving} className="px-4 py-2 text-sm text-slate-500 hover:text-slate-800 cursor-pointer disabled:opacity-50">Cancelar</button>
+              <button onClick={() => void confirmEdit()} disabled={saving} className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 cursor-pointer disabled:opacity-50">
+                <Check className="w-4 h-4" /> {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

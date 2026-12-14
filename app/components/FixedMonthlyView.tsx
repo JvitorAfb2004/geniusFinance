@@ -94,10 +94,6 @@ export function FixedMonthlyView() {
       )}
 
       <div className="clay flex flex-col">
-        <div className="p-6 border-b border-slate-100">
-          <h2 className="text-xl font-bold font-sans text-gray-900">Lançamentos Fixos do Mês</h2>
-          <p className="text-sm text-gray-500 mt-1">Contas e assinaturas que se repetem todos os meses.</p>
-        </div>
         <div className="p-4">
           <TransactionTable hideHeaderTitle fixedOnly />
         </div>

@@ -64,11 +64,7 @@ export function SpendingLimitsView() {
   if (visibleLimits.length === 0 && !showModal) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-800">Limites de Gasto</h2>
-            <p className="text-sm text-slate-500">Defina tetos de gasto por categoria para controlar seu orçamento.</p>
-          </div>
+        <div className="flex items-center justify-end">
           <button
             onClick={() => setShowModal(true)}
             className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-hover transition-colors cursor-pointer flex items-center gap-2"
@@ -91,11 +87,7 @@ export function SpendingLimitsView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-slate-800">Limites de Gasto</h2>
-          <p className="text-sm text-slate-500">Acompanhe seus tetos de gasto por categoria.</p>
-        </div>
+      <div className="flex items-center justify-end">
         <button
           onClick={() => setShowModal(true)}
           className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold hover:bg-primary-hover transition-colors cursor-pointer flex items-center gap-2"

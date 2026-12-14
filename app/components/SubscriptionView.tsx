@@ -8,7 +8,6 @@ export function SubscriptionView() {
         <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center mx-auto mb-4">
           <CheckCircle2 className="w-6 h-6 text-emerald-600" />
         </div>
-        <h2 className="text-xl font-bold text-[#1a1d21]">Plataforma gratuita</h2>
         <p className="text-sm text-[#5f6672] mt-2 leading-relaxed">
           O CESST Finance está liberado para todos os usuários, sem planos,
           mensalidades ou período de teste. Todos os módulos já estão incluídos.

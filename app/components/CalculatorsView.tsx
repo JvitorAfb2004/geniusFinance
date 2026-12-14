@@ -15,11 +15,6 @@ export default function CalculatorsView() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-bold text-slate-800">Calculadora Financeira</h2>
-        <p className="text-sm text-slate-500">Simule investimentos, financiamentos e parcelamentos.</p>
-      </div>
-
       <div className="flex gap-2 flex-wrap">
         {([
           { id: 'INVESTMENT' as const, label: 'Investimento', icon: TrendingUp },

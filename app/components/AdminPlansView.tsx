@@ -96,11 +96,7 @@ export function AdminPlansView() {
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">Gestão de Planos</h2>
-          <p className="text-sm text-gray-500">Crie e gerencie os planos de assinatura disponíveis.</p>
-        </div>
+      <div className="flex items-center justify-end">
         <button onClick={openNew}
           className="flex items-center gap-1.5 text-sm font-medium bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-hover cursor-pointer transition-colors">
           <Plus className="w-4 h-4" /> Novo Plano
