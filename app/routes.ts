@@ -3,6 +3,8 @@ import { type RouteConfig } from "@react-router/dev/routes";
 export default [
   { file: "routes/_index.tsx", index: true },
   { file: "routes/login.tsx", path: "login" },
+  { file: "routes/forgot-password.tsx", path: "forgot-password" },
+  { file: "routes/reset-password.tsx", path: "reset-password" },
   { file: "routes/logout.ts", path: "logout" },
   { file: "routes/validar.$code.tsx", path: "validar/:code" },
   {

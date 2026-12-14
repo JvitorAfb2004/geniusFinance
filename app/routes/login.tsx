@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { data, redirect } from "react-router";
+import { data, redirect, useSearchParams } from "react-router";
 import { eq } from "drizzle-orm";
 import { db } from "~/db/index.server";
 import { users } from "~/db/schema/users";
@@ -157,6 +157,8 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 export default function Login() {
+  const [searchParams] = useSearchParams();
+  const passwordReset = searchParams.get("reset") === "ok";
   const [termsAccepted, setTermsAccepted] = useState(() => {
     try {
       return localStorage.getItem(TERMS_KEY) === "true";
@@ -191,6 +193,12 @@ export default function Login() {
             <h1 className="mt-10 mb-8 text-3xl font-bold tracking-tight text-text-primary lg:mt-0">
               Acesse sua conta
             </h1>
+
+            {passwordReset && (
+              <p className="mb-5 rounded-xl border border-green-200 bg-green-50 p-3 text-xs text-green-800">
+                Senha redefinida com sucesso. Faça login com a nova senha.
+              </p>
+            )}
 
             <LoginEmailForm
               termsAccepted={termsAccepted}

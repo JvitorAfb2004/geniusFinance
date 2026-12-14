@@ -1,8 +1,28 @@
 ﻿import React, { useState } from "react";
-import { useFetcher } from "react-router";
+import { Link, useFetcher } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 
 type LoginMode = "login" | "register";
+
+const REMEMBERED_EMAIL_KEY = "gh_remembered_email";
+
+function readRememberedEmail(): string {
+  try {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function persistRememberedEmail(email: string, remember: boolean) {
+  try {
+    if (remember) window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    else window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+  } catch {
+    // ignore local storage errors
+  }
+}
 
 interface LoginEmailFormProps {
   termsAccepted: boolean;
@@ -25,7 +45,8 @@ export function LoginEmailForm({
   const fetcher = useFetcher<ActionData>();
   const [mode, setMode] = useState<LoginMode>("login");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(readRememberedEmail);
+  const [rememberAccount, setRememberAccount] = useState(() => Boolean(readRememberedEmail()));
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -47,6 +68,10 @@ export function LoginEmailForm({
       event.preventDefault();
       setClientError("As senhas não conferem.");
       return;
+    }
+
+    if (mode === "login") {
+      persistRememberedEmail(email.trim().toLowerCase(), rememberAccount);
     }
   };
 
@@ -147,6 +172,26 @@ export function LoginEmailForm({
             </button>
           </div>
         </div>
+
+        {mode === "login" && (
+          <div className="flex items-center justify-between gap-2 -mt-1">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberAccount}
+                onChange={(e) => setRememberAccount(e.target.checked)}
+                className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+              />
+              <span className="text-xs text-text-secondary">Lembrar conta</span>
+            </label>
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-text-secondary hover:text-text-primary hover:underline"
+            >
+              Esqueci minha senha
+            </Link>
+          </div>
+        )}
 
         {mode === "register" && (
           <div className="flex flex-col gap-1.5">

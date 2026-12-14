@@ -15,6 +15,13 @@
       "when": 1796309732240,
       "tag": "0001_quality_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797273600000,
+      "tag": "0002_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

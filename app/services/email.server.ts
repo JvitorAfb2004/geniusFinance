@@ -30,6 +30,27 @@ export function escapeHtml(str: string) {
   );
 }
 
+export async function sendPasswordResetEmail(email: string, displayName: string, resetUrl: string) {
+  const safeName = escapeHtml(displayName || "olá");
+  const safeUrl = escapeHtml(resetUrl);
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1a1d21">
+      <h2 style="margin:0 0 16px">Redefinir senha — CESST Finance</h2>
+      <p>Olá, ${safeName}.</p>
+      <p>Recebemos uma solicitação para redefinir a senha da sua conta.</p>
+      <p style="margin:24px 0">
+        <a href="${safeUrl}" style="background:#1a1d21;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">
+          Criar nova senha
+        </a>
+      </p>
+      <p>Ou copie e cole este link no navegador:</p>
+      <p style="word-break:break-all">${safeUrl}</p>
+      <p style="color:#666;font-size:13px">O link é válido por 1 hora e só pode ser usado uma vez. Se você não solicitou esta alteração, ignore este e-mail.</p>
+    </div>
+  `;
+  return sendEmail([email], "Redefinição de senha — CESST Finance", html);
+}
+
 export async function sendEmail(to: string[], subject: string, html: string) {
   if (!RESEND_API_KEY) throw new Error("RESEND_API_KEY nao configurada");
   const res = await fetch("https://api.resend.com/emails", {
