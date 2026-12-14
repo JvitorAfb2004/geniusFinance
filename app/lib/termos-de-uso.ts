@@ -1,8 +1,8 @@
 export const TERMOS_DE_USO = `TERMOS DE USO — CESST Finance
 
-Última atualização: 15 de maio de 2026
+Última atualização: 14 de dezembro de 2026
 
-Estes Termos de Uso regulam o acesso e a utilização da plataforma CESST Finance, disponibilizada por GENIUS WEB, inscrita no CNPJ sob o nº 66.107.006/0001-70, por meio do site geniusweb.online.
+Estes Termos de Uso regulam o acesso e a utilização da plataforma CESST Finance, disponibilizada por GENIUS WEB, inscrita no CNPJ sob o nº 66.107.006/0001-70, por meio do site https://jvitorafb.site/.
 
 Ao criar uma conta, acessar ou utilizar a plataforma, o usuário declara que leu, compreendeu e concorda com estes Termos.
 
@@ -14,11 +14,11 @@ A plataforma é fornecida conforme as funcionalidades disponíveis no momento de
 
 2. CADASTRO E CONTA DO USUÁRIO
 
-Para utilizar a plataforma, o usuário deverá criar uma conta por meio de autenticação Google e fornecer informações verdadeiras, completas e atualizadas.
+Para utilizar a plataforma, o usuário deverá criar uma conta com e-mail e senha, fornecendo informações verdadeiras, completas e atualizadas.
 
 O usuário é responsável por:
 - Manter seus dados atualizados;
-- Proteger suas credenciais de acesso (conta Google vinculada);
+- Proteger suas credenciais de acesso (e-mail e senha);
 - Não compartilhar sua conta com terceiros não autorizados;
 - Informar imediatamente qualquer uso indevido ou acesso não autorizado;
 - Garantir que os usuários convidados para sua conta empresarial respeitem estes Termos.
@@ -75,13 +75,13 @@ A GENIUS WEB poderá definir limites de uso, funcionalidades disponíveis, quant
 
 8. ENCERRAMENTO DE CONTA
 
-O usuário poderá solicitar o encerramento da conta por meio do e-mail contato@geniusweb.online.
+O usuário poderá solicitar o encerramento da conta por meio do e-mail jvitorafb@gmail.com.
 
 Após o encerramento:
 - Os dados poderão ser excluídos, anonimizados ou mantidos pelo prazo necessário ao cumprimento de obrigações legais;
 - O usuário deverá exportar seus dados antes do encerramento definitivo, utilizando a funcionalidade de exportação disponível na plataforma (exportação CSV de transações na tela de Configurações).
 
-[REVISAR_COM_ADVOGADO: A plataforma atualmente não possui funcionalidade de exclusão permanente de todos os dados do usuário. A exclusão de conta empresarial realiza apenas arquivamento (soft delete).]
+O usuário também poderá solicitar a exclusão definitiva de seus dados pessoais pelo e-mail jvitorafb@gmail.com, observados os prazos legais de retenção.
 
 9. DISPONIBILIDADE E MANUTENÇÃO
 
@@ -104,12 +104,13 @@ Os dados são armazenados em banco de dados PostgreSQL com backup gerenciado pel
 
 O usuário deve manter cópias próprias das informações relevantes, especialmente dados financeiros, projetos e relatórios estratégicos.
 
-A plataforma oferece exportação de transações em formato CSV na tela de Configurações. [REVISAR_COM_ADVOGADO: A exportação atual cobre apenas transações; não há exportação de categorias, orçamentos, metas, leads, projetos ou tarefas.]
+A plataforma oferece exportação de transações em formato CSV na tela de Configurações. Recomenda-se que o usuário mantenha cópias próprias também dos demais dados importantes (categorias, orçamentos, metas, leads, projetos e tarefas).
 
 11. SERVIÇOS DE TERCEIROS
 
 A plataforma utiliza os seguintes serviços de terceiros:
-- Provedor de hospedagem e banco de dados PostgreSQL contratado pela GENIUS WEB.
+- Provedor de hospedagem e banco de dados PostgreSQL contratado pela GENIUS WEB;
+- Provedor de envio de e-mails transacionais contratado pela GENIUS WEB.
 
 A GENIUS WEB não se responsabiliza por falhas, indisponibilidade, alterações ou políticas próprias desses terceiros, salvo quando houver responsabilidade legal aplicável.
 
@@ -129,7 +130,7 @@ Ao inserir conteúdo na plataforma, o usuário autoriza a GENIUS WEB a armazenar
 
 14. SEGURANÇA DA CONTA
 
-O usuário é responsável por manter a confidencialidade de suas credenciais Google e por todas as atividades realizadas em sua conta.
+O usuário é responsável por manter a confidencialidade de suas credenciais de acesso e por todas as atividades realizadas em sua conta.
 
 A GENIUS WEB poderá implementar medidas de segurança como autenticação, logs, bloqueios preventivos e verificação de acesso.
 
@@ -144,7 +145,7 @@ Na máxima extensão permitida pela legislação aplicável, a GENIUS WEB não s
 - Perdas financeiras, fiscais, contábeis ou comerciais;
 - Lucros cessantes;
 - Perda de oportunidades de negócio;
-- Falhas de terceiros (Google);
+- Falhas de terceiros (provedores de hospedagem, banco de dados e e-mail);
 - Indisponibilidade temporária da plataforma;
 - Uso indevido da conta por culpa do usuário;
 - Exclusão de dados causada por ação do próprio usuário;
@@ -163,9 +164,11 @@ A GENIUS WEB poderá suspender ou encerrar o acesso do usuário caso haja:
 
 17. SUPORTE
 
-O suporte é prestado pelo canal:
+O suporte é prestado pelos canais:
 
-E-mail: contato@geniusweb.online
+E-mail: jvitorafb@gmail.com
+WhatsApp: +55 (74) 99942-5993
+Site: https://jvitorafb.site/
 
 O suporte abrange dúvidas de uso, problemas técnicos e orientação básica sobre funcionalidades, não incluindo consultoria financeira, fiscal, contábil ou jurídica.
 
@@ -173,7 +176,7 @@ O suporte abrange dúvidas de uso, problemas técnicos e orientação básica so
 
 A GENIUS WEB poderá alterar estes Termos para refletir mudanças na plataforma, nos serviços, na legislação ou nas regras comerciais.
 
-A versão atualizada será publicada em geniusweb.online, com indicação da data de atualização.
+A versão atualizada será publicada na plataforma, com indicação da data de atualização.
 
 O uso contínuo da plataforma após a publicação das alterações representa concordância com a nova versão.
 
@@ -187,6 +190,7 @@ Fica eleito o foro da comarca da sede da GENIUS WEB, salvo disposição legal ob
 
 GENIUS WEB
 CNPJ: 66.107.006/0001-70
-E-mail: contato@geniusweb.online
-Site: geniusweb.online
+E-mail: jvitorafb@gmail.com
+Site: https://jvitorafb.site/
+WhatsApp: +55 (74) 99942-5993
 `;
