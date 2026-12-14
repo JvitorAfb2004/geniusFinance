@@ -156,6 +156,23 @@ export function FinanceProvider({ children, initialUser, initialAccounts, initia
   const activeScopeRef = useRef(activeScope);
   useEffect(() => { activeScopeRef.current = activeScope; }, [activeScope]);
 
+  // After a client-side login/logout navigation the root loader revalidates; sync the
+  // authenticated user into state so bootstrap runs without needing a full page reload.
+  useEffect(() => {
+    if (!initialUser) return;
+    setUser((current) => current ?? {
+      uid: initialUser.id,
+      email: initialUser.email,
+      displayName: initialUser.name,
+      photoURL: null,
+    });
+    setActiveScopeState((current) =>
+      current.type === "PERSONAL" && !current.userId
+        ? { type: "PERSONAL", userId: initialUser.id }
+        : current,
+    );
+  }, [initialUser]);
+
   const notify = useCallback((message: string, type: ToastType = 'info') => {
     setToast({ id: Date.now() + Math.random(), message, type });
   }, []);
