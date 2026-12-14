@@ -50,17 +50,19 @@ uploads/            anexos (gitignored, runtime Node/VPS)
 ### Públicas
 | Rota | Arquivo | Função |
 |---|---|---|
-| `/` | `routes/_index.tsx` | Landing. |
-| `/login` | `routes/login.tsx` | Login/registro (e-mail + senha). |
+| `/` | `routes/_index.tsx` | Redireciona para `/login` (ou `/dashboard` se autenticado). |
+| `/login` | `routes/login.tsx` | Login/registro (e-mail + senha), "Lembrar conta" e "Esqueci minha senha". |
+| `/forgot-password` | `routes/forgot-password.tsx` | Solicita link de redefinição de senha por e-mail. |
+| `/reset-password` | `routes/reset-password.tsx` | Define nova senha com token (1h, uso único). |
 | `/logout` | `routes/logout.ts` | Destrói a sessão e volta ao login. |
 | `/validar/:code` | `routes/validar.$code.tsx` | Validação pública de documento (QR). |
 
 ### App (protegidas, `_app.tsx`)
 `/dashboard`, `/transactions`, `/cash-calendar`, `/monthly-closing`,
 `/fixed-monthly`, `/dre`, `/budget`, `/spending-limits`, `/sales`, `/goals`,
-`/financial-services`, `/partners`, `/reports`, `/templates`, `/commercial`,
-`/projects`, `/service-types`, `/settings`, `/subscription`, `/report-issue`,
-`/admin/plans`, `/admin/subscriptions`, `/admin/reports`.
+`/financial-services`, `/partners`, `/reports`, `/templates`, `/settings`,
+`/subscription`, `/admin/plans`, `/admin/subscriptions`, `/admin/reports`.
+(Módulos Comercial/Leads, Projetos, Tipos de Serviço e Reportar Problema foram removidos da UI.)
 
 Arquivos correspondentes: `app/routes/_app.<nome>.tsx` (admin em
 `_app.admin.<nome>.tsx`). O registro canônico é `app/routes.ts`.
@@ -92,12 +94,22 @@ Arquivos correspondentes: `app/routes/_app.<nome>.tsx` (admin em
 
 ## UI — seletores principais
 
-- **Login:** lugar `Email`, lugar `Senha`, botão `Entrar com email`,
-  heading `Acesse sua conta`, checkbox de termos.
+- **Login:** lugar `Email`, lugar `Senha`, botão `Entrar`, checkbox `Lembrar conta`,
+  link `Esqueci minha senha`, checkbox de termos.
 - **Shell:** sidebar com links (`Dashboard`, `Entradas / Saídas`, `Calendário`,
-  `Fixos Mensais`, `DRE`, `Orçamento`, `Limites`, `Vendas`, `Metas`, `Serviços`,
-  `Parceiros`, `Relatórios Anuais`, `Leads`, `Projetos`, `Tipos de Serviço`,
+  `Fechamento Mensal`, `Fixos Mensais`, `DRE`, `Orçamento`, `Limites`, `Vendas`,
+  `Metas`, `Serviços`, `Parceiros`, `Relatórios Anuais`, `Modelos`,
   `Configurações`). Header com seletor de mês/ano e seletor de escopo.
+- **Assistente financeiro:** botão flutuante `Abrir assistente financeiro`;
+  painel com header `Assistente Financeiro`, conta ativa, sugestões, composer
+  (Enter envia / Shift+Enter quebra linha), confirmação de propostas e botão
+  `Limpar conversa`. Backend com ferramentas (`get_financial_summary`,
+  `list_transactions`, `list_pending_transactions`, `get_spending_by_category`,
+  `compare_periods`, `get_upcoming_bills`, `get_budget_status`,
+  `get_goals_progress`, `get_dre`, `get_cash_flow`, `list_accounts` e
+  `propose_*`, incluindo `propose_register_payment`).
+- **Dashboard:** alertas de pagamento/recebimento abrem `PaymentQuickDialog`
+  (valor pago/recebido + data) e registram pagamento parcial/total.
 - **Mês/ano:** `MonthYearPicker` — botão `Selecionar mês e ano`, navegação
   `Ano anterior`/`Próximo ano`, grade de 12 meses.
 - **Transações:** tabela + botão de novo lançamento; modal `Novo Lançamento` /
@@ -105,10 +117,12 @@ Arquivos correspondentes: `app/routes/_app.<nome>.tsx` (admin em
   `Serviço (comissão)`, `Parceiro (indicação)`.
 - **Anexos:** input de arquivo (`image/*,application/pdf`), lista com link de
   download e botão `Remover <arquivo>`.
-- **Serviços:** formulário `Serviço / procedimento` + `Valor (R$)`, lista com
-  `Editar <nome>` / `Excluir <nome>`.
-- **Parceiros:** formulário `Parceiro / indicador`, `Tipo`, `Comissão`, lista e
-  seção `Comissões geradas`.
+- **Serviços:** botão `Novo serviço` abre modal (`Serviço / procedimento`,
+  `Valor (R$)`); lista com `Editar <nome>` / `Excluir <nome>`.
+- **Parceiros:** botão `Novo parceiro` abre modal (`Parceiro / indicador`,
+  `Tipo`, `Comissão`), lista e seção `Comissões geradas`.
+- **Configurações:** abas `Geral`, `Conta`, `Categorias`, `Tags`; criação/edição
+  de categorias, tags, empresa, convite e opções ocorre em modais.
 
 ## Atalhos / teclado
 
