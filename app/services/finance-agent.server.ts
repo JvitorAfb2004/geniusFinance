@@ -6,7 +6,17 @@ import { completeWithDeepSeek, type DeepSeekTool } from "~/services/deepseek.ser
 import { computeDRE } from "~/lib/dre";
 import { detectRecurring } from "~/lib/recurrenceDetector";
 import { buildScopedReadContext, createProposal, validateAgentScope } from "~/lib/finance-agent";
+import { PublicError } from "~/lib/errors";
+import {
+  CATEGORY_SECTIONS,
+  categoryNameFromArguments,
+  categorySectionForTransaction,
+  normalizeCategoryKey,
+  normalizeCategorySection,
+  normalizeProposalArguments,
+} from "~/lib/finance-agent-proposal";
 import type { AgentMessage, ValidatedAgentScope } from "~/lib/finance-agent-types";
+import { requireDate, requireOneOf, requirePositiveAmount, requireText } from "~/lib/validation";
 import {
   groupByCategory,
   periodBounds,
@@ -40,6 +50,7 @@ Cada transação retornada tem id real — use esse id em propostas de edição/
 Toda alteração (criar, editar, excluir, registrar pagamento, fechar mês) passa por uma ferramenta propose_* e só acontece após confirmação explícita do usuário. Nunca diga que algo foi alterado sem confirmação posterior.
 Se faltar informação obrigatória (valor, descrição, data, conta), faça UMA pergunta curta antes de propor. Se o usuário pedir várias tarefas na mesma mensagem, execute todas em sequência.
 Para pagamentos parciais ou quitar um lançamento, use propose_register_payment com id, amount (valor pago agora) e date (YYYY-MM-DD). Não use update_transaction para pagamentos.
+Ao criar uma transação, proponha-a diretamente com propose_create_transaction e inclua category com o nome da categoria citada pelo usuário; o sistema associa uma categoria existente ou cria automaticamente (seção inferida pelo tipo). Não proponha create_category separado antes de uma transação. Só use propose_create_category quando o usuário pedir explicitamente para criar uma categoria.
 Ao listar contas ou trocar de escopo, use list_accounts para obter os ids/nomes exatos.`;
 
 const PENDING_INSTRUCTION = "REGRA OBRIGATÓRIA: PENDING/PARCIAL significa que ainda há saldo em aberto. Em perguntas sobre pendências/contas a pagar, inclua as vencidas também. Só filtre datas futuras se o usuário pedir.";
@@ -62,7 +73,40 @@ export const FINANCE_AGENT_TOOLS: DeepSeekTool[] = [
   ...(["categories", "tags", "budgets", "spending-limits", "goals", "monthly-closings", "fixed-monthly", "sales"] as const).map((name) => ({ type: "function" as const, function: { name: `list_${name.replace("-", "_")}`, description: `Lista ${name} do escopo ativo.`, parameters: parameter({}) } })),
   { type: "function", function: { name: "get_budget_status", description: "Mostra orçamento planejado vs realizado no mês/ano, por categoria, com percentual usado.", parameters: parameter({ year: { type: "number" }, month: { type: "number" } }) } },
   { type: "function", function: { name: "get_goals_progress", description: "Mostra o progresso das metas financeiras (valor atual, alvo, percentual e valor restante).", parameters: parameter({}) } },
-  ...(["create_transaction", "update_transaction", "delete_transaction", "register_payment", "create_category", "update_category", "delete_category", "create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal", "create_spending_limit", "update_spending_limit", "delete_spending_limit"] as const).map((name) => ({ type: "function" as const, function: { name: `propose_${name}`, description: `Prepara ${name.replaceAll("_", " ")} para confirmação explícita do usuário. Nunca executa diretamente.`, parameters: parameter({ arguments: { type: "object" } }, ["arguments"]) } })),
+  {
+    type: "function",
+    function: {
+      name: "propose_create_transaction",
+      description: "Prepara a criação de uma transação para confirmação explícita do usuário. Nunca executa diretamente. Inclua category quando o usuário citar uma categoria; ela é associada à existente ou criada automaticamente.",
+      parameters: parameter({
+        arguments: parameter({
+          title: { type: "string", description: "Descrição do lançamento" },
+          amount: { type: "number", description: "Valor positivo em reais" },
+          date: { type: "string", description: "Data no formato YYYY-MM-DD" },
+          type: { type: "string", enum: ["INCOME", "EXPENSE", "CREDIT_CARD"], description: "INCOME=receita, EXPENSE=despesa, CREDIT_CARD=cartão de crédito" },
+          status: { type: "string", enum: ["PENDING", "PAID"], description: "PAID=já pago/recebido; PENDING=pendente/agendado" },
+          category: { type: "string", description: "Nome da categoria mencionada pelo usuário; associa à existente ou cria automaticamente" },
+          isFixed: { type: "boolean", description: "Se é lançamento fixo mensal" },
+          endDate: { type: "string", description: "Data final (YYYY-MM-DD) para lançamento fixo" },
+        }, ["title", "amount", "date", "type", "status"]),
+      }, ["arguments"]),
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "propose_create_category",
+      description: "Prepara a criação de uma categoria para confirmação explícita do usuário. Nunca executa diretamente.",
+      parameters: parameter({
+        arguments: parameter({
+          name: { type: "string", description: "Nome da categoria" },
+          section: { type: "string", enum: ["RECEITA", "CUSTOS", "DESPESAS"], description: "Seção do DRE; padrão DESPESAS" },
+          color: { type: "string", description: "Cor opcional" },
+        }, ["name"]),
+      }, ["arguments"]),
+    },
+  },
+  ...(["update_transaction", "delete_transaction", "register_payment", "update_category", "delete_category", "create_budget", "update_budget", "delete_budget", "create_goal", "update_goal", "delete_goal", "create_spending_limit", "update_spending_limit", "delete_spending_limit"] as const).map((name) => ({ type: "function" as const, function: { name: `propose_${name}`, description: `Prepara ${name.replaceAll("_", " ")} para confirmação explícita do usuário. Nunca executa diretamente.`, parameters: parameter({ arguments: { type: "object" } }, ["arguments"]) } })),
   ...(["create_tag", "update_tag", "delete_tag", "close_month", "reopen_month"] as const).map((name) => ({ type: "function" as const, function: { name: `propose_${name}`, description: `Prepara ${name.replaceAll("_", " ")} para confirmação explícita. Nunca executa diretamente.`, parameters: parameter({ arguments: { type: "object" } }, ["arguments"]) } })),
   { type: "function" as const, function: { name: "propose_move_transaction", description: "Move uma transação de outra conta para a conta ativa. Use quando o usuário pedir para mover/transferir transação entre contas.", parameters: parameter({ arguments: { type: "object", properties: { id: { type: "string", description: "ID da transação de origem" }, fromScopeType: { type: "string", enum: ["PERSONAL", "ACCOUNT"] }, fromAccountId: { type: "string", description: "ID da conta de origem (se ACCOUNT)" } } } }, ["arguments"]) } },
   { type: "function" as const, function: { name: "propose_switch_scope", description: "Propõe trocar a conta/escopo ativo. Use quando a operação precisa ser feita em outra conta.", parameters: parameter({ arguments: { type: "object", properties: { scopeType: { type: "string", enum: ["PERSONAL", "ACCOUNT"] }, accountId: { type: "string" }, accountName: { type: "string" } } } }, ["arguments"]) } },
@@ -435,9 +479,64 @@ function resourceForAction(action: string): FinanceResource {
   return "tags";
 }
 
+function normalizeTransactionInput(input: Record<string, unknown>): Record<string, unknown> {
+  const title = requireText(input.title, "uma descrição", 255);
+  const amount = requirePositiveAmount(input.amount, "O valor");
+  const date = requireDate(input.date, "A data");
+  const type = requireOneOf(String(input.type ?? "").trim().toUpperCase(), ["INCOME", "EXPENSE", "CREDIT_CARD"] as const, "Tipo");
+  const status = requireOneOf(String(input.status ?? "").trim().toUpperCase(), ["PENDING", "PAID"] as const, "Status");
+  return { ...input, title, amount, date, type, status };
+}
+
+async function prepareCategoryCreate(input: Record<string, unknown>, accountId: string) {
+  const name = requireText(input.name, "o nome da categoria", 100);
+  const rawSection = input.section;
+  const section = normalizeCategorySection(rawSection);
+  if (!section) {
+    throw new PublicError(`Seção inválida "${String(rawSection ?? "")}". Use uma destas: ${CATEGORY_SECTIONS.join(", ")}.`);
+  }
+  const existing = await listResource("categories", accountId);
+  const key = normalizeCategoryKey(name);
+  const duplicate = existing.find((row) => normalizeCategoryKey(String(row.name ?? "")) === key);
+  if (duplicate) throw new PublicError(`Já existe uma categoria chamada "${String(duplicate.name)}".`, 409);
+  const maxOrder = existing.reduce((max, row) => Math.max(max, Number(row.order) || 0), -1);
+  const order = input.order === undefined || input.order === null || input.order === "" ? maxOrder + 1 : Number(input.order);
+  if (!Number.isFinite(order)) throw new PublicError("Ordem da categoria inválida.");
+  return { ...input, name, section, order };
+}
+
+async function resolveProposalCategory(
+  args: Record<string, unknown>,
+  accountId: string,
+  userId: string,
+  transactionType?: unknown,
+): Promise<string | undefined> {
+  const categoryId = typeof args.categoryId === "string" ? args.categoryId.trim() : "";
+  const categoryName = categoryNameFromArguments(args);
+  if (!categoryId && !categoryName) return undefined;
+  const existing = await listResource("categories", accountId);
+  if (categoryId) {
+    if (!existing.some((row) => row.id === categoryId)) {
+      throw new PublicError("Categoria informada não foi encontrada nesta conta.");
+    }
+    return categoryId;
+  }
+  const name = requireText(categoryName, "o nome da categoria", 100);
+  const key = normalizeCategoryKey(name);
+  const match = existing.find((row) => normalizeCategoryKey(String(row.name ?? "")) === key);
+  if (match) return String(match.id);
+  const maxOrder = existing.reduce((max, row) => Math.max(max, Number(row.order) || 0), -1);
+  const created = await createResource("categories", accountId, userId, {
+    name,
+    section: categorySectionForTransaction(transactionType),
+    order: maxOrder + 1,
+  });
+  return String(created.id);
+}
+
 export async function executeFinanceProposal(proposal: { action: string; arguments: Record<string, unknown> }, context: AgentContext) {
   const action = proposal.action;
-  const args = proposal.arguments;
+  const args = normalizeProposalArguments(action, proposal.arguments);
   const accountId = await accountIdOf(context);
 
   if (action === "close_month" || action === "reopen_month") {
@@ -501,14 +600,25 @@ export async function executeFinanceProposal(proposal: { action: string; argumen
   const allowed = new Set(["title", "amount", "date", "type", "status", "isFixed", "groupId", "installmentInfo", "categoryId", "endDate", "tagIds", "name", "section", "order", "year", "month", "plannedAmount", "targetAmount", "currentAmount", "deadline", "category", "color", "limitAmount", "categoryIds"]);
 
   if (action.startsWith("create_")) {
-    if (typeof args.title !== "string" && typeof args.name !== "string") throw new Error("dados obrigatórios ausentes");
-    if (args.amount !== undefined && (!Number.isFinite(Number(args.amount)) || Number(args.amount) <= 0)) throw new Error("valor inválido");
+    if (typeof args.title !== "string" && typeof args.name !== "string") throw new PublicError("Informe a descrição ou o nome do registro.");
+    if (args.amount !== undefined && (!Number.isFinite(Number(args.amount)) || Number(args.amount) <= 0)) throw new PublicError("O valor deve ser um número maior que zero.");
     const clean = Object.fromEntries(Object.entries(args).filter(([key]) => allowed.has(key)));
+    if (resource === "categories") {
+      return createResource(resource, accountId, context.uid, { ...(await prepareCategoryCreate(clean, accountId)), context: context.context });
+    }
+    if (resource === "transactions") {
+      const normalized = normalizeTransactionInput(clean);
+      delete normalized.category;
+      delete normalized.categoryName;
+      const categoryId = await resolveProposalCategory(clean, accountId, context.uid, normalized.type);
+      if (categoryId) normalized.categoryId = categoryId;
+      return createResource(resource, accountId, context.uid, { ...normalized, context: context.context });
+    }
     return createResource(resource, accountId, context.uid, { ...clean, context: context.context });
   }
 
   const id = typeof args.id === "string" ? args.id : "";
-  if (!id) throw new Error("ID inválido");
+  if (!id) throw new PublicError("ID inválido.");
 
   if (action.startsWith("delete_")) {
     await deleteResource(resource, accountId, id);
@@ -516,8 +626,16 @@ export async function executeFinanceProposal(proposal: { action: string; argumen
   }
 
   const updates = Object.fromEntries(Object.entries(args).filter(([key]) => allowed.has(key)));
+  if (resource === "transactions" && (categoryNameFromArguments(updates) || typeof updates.categoryId === "string")) {
+    const rows = await listResource("transactions", accountId);
+    const current = rows.find((row) => row.id === id);
+    const categoryId = await resolveProposalCategory(updates, accountId, context.uid, current?.type);
+    delete updates.category;
+    delete updates.categoryName;
+    if (categoryId) updates.categoryId = categoryId;
+  }
   const updated = await updateResource(resource, accountId, id, updates);
-  if (!updated) throw new Error("registro não encontrado");
+  if (!updated) throw new PublicError("Registro não encontrado.", 404);
   return updated;
 }
 
@@ -548,7 +666,8 @@ export async function runFinanceAgent(messages: AgentMessage[], active: AgentCon
         const action = call.name.slice(8);
         const operation = action.startsWith("create_") ? "create" : action.startsWith("delete_") ? "delete" : "edit";
         if (!canUseAction(active.scope, action, operation)) throw new Error("sem permissão para esta operação");
-        const args = (call.arguments.arguments as Record<string, unknown>) || call.arguments;
+        const rawArgs = (call.arguments.arguments as Record<string, unknown>) || call.arguments;
+        const args = normalizeProposalArguments(action, rawArgs);
         if ((operation === "edit" || operation === "delete") && !["move_transaction", "register_payment"].includes(action)) {
           const id = typeof args.id === "string" ? args.id : "";
           if (id) {

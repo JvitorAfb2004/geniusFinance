@@ -31,6 +31,9 @@ const valueLabels: Record<string, string> = {
   PENDING: "Pendente",
   PERSONAL: "Pessoal",
   ACCOUNT: "Conta",
+  RECEITA: "Receita",
+  CUSTOS: "Custos",
+  DESPESAS: "Despesas",
 };
 
 function formatPreview(key: string, value: unknown) {
