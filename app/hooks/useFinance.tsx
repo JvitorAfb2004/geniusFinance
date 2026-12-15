@@ -9,6 +9,7 @@ import {
 import { getEffectiveStatus } from '../lib/transactionActions';
 import { normalizeProjectKanbanSettings } from '../lib/projectKanbanColumns';
 import { getProtectedLoginPath } from '../lib/authRedirect';
+import { FINANCE_REALTIME_EVENT, parseFinanceChange, type FinanceChange } from '../lib/realtime';
 import { Toast } from '../components/Toast';
 
 const ACTIVE_SCOPE_KEY = 'gh_active_scope';
@@ -155,6 +156,8 @@ export function FinanceProvider({ children, initialUser, initialAccounts, initia
 
   const activeScopeRef = useRef(activeScope);
   useEffect(() => { activeScopeRef.current = activeScope; }, [activeScope]);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const refreshQueuedRef = useRef(false);
 
   // After a client-side login/logout navigation the root loader revalidates; sync the
   // authenticated user into state so bootstrap runs without needing a full page reload.
@@ -293,9 +296,76 @@ export function FinanceProvider({ children, initialUser, initialAccounts, initia
     return json.data;
   }, []);
 
-  const refresh = useCallback(async (): Promise<void> => {
-    await fetchBootstrap(activeScopeRef.current);
+  useEffect(() => {
+    refreshInFlightRef.current = null;
+    refreshQueuedRef.current = false;
+  }, [user?.uid]);
+
+  const refresh = useCallback((): Promise<void> => {
+    refreshQueuedRef.current = true;
+    if (refreshInFlightRef.current) return refreshInFlightRef.current;
+    const run = (async () => {
+      try {
+        while (refreshQueuedRef.current) {
+          refreshQueuedRef.current = false;
+          await fetchBootstrap(activeScopeRef.current);
+        }
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+    refreshInFlightRef.current = run;
+    return run;
   }, [fetchBootstrap]);
+
+  const syncRealtime = useCallback((change?: FinanceChange) => {
+    void refresh().catch(() => {});
+    window.dispatchEvent(new CustomEvent<FinanceChange | null>(FINANCE_REALTIME_EVENT, { detail: change ?? null }));
+  }, [refresh]);
+
+  // Server-Sent Events notify this tab whenever another user/session changes
+  // any financial record in the active account. Reconnect/tab focus triggers a
+  // full resync so changes missed while offline are also picked up.
+  useEffect(() => {
+    if (!user || typeof EventSource === "undefined") return;
+    const params = new URLSearchParams(scopeParams(activeScope));
+    const source = new EventSource(`/api/realtime?${params.toString()}`);
+    let firstOpen = true;
+
+    const onOpen = () => {
+      if (firstOpen) {
+        firstOpen = false;
+        return;
+      }
+      syncRealtime();
+    };
+    const onChange = (event: Event) => {
+      const change = parseFinanceChange((event as MessageEvent<string>).data);
+      if (change) syncRealtime(change);
+    };
+    source.addEventListener("open", onOpen);
+    source.addEventListener("change", onChange);
+    return () => {
+      source.removeEventListener("open", onOpen);
+      source.removeEventListener("change", onChange);
+      source.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, activeScope.type, activeScope.type === "ACCOUNT" ? activeScope.accountId : null, syncRealtime]);
+
+  useEffect(() => {
+    if (!user) return;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncRealtime();
+    };
+    const onOnline = () => syncRealtime();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [user, syncRealtime]);
 
   const mutate = useCallback(async (body: Record<string, unknown>): Promise<unknown> => {
     try {

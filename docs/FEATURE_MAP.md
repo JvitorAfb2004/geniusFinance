@@ -71,6 +71,7 @@ Arquivos correspondentes: `app/routes/_app.<nome>.tsx` (admin em
 | Rota | Arquivo | Função |
 |---|---|---|
 | `GET/POST /api/finance` | `routes/api.finance.ts` | Bootstrap do escopo + CRUD genérico de todas as entidades financeiras, tarefas, contas/convites, fechamentos. |
+| `GET /api/realtime` | `routes/api.realtime.ts` | SSE autenticado do escopo ativo; recebe `change` via PostgreSQL LISTEN/NOTIFY (`finance_changes`) e mantém as telas atualizadas em tempo real. |
 | `GET/POST/DELETE /api/attachments` | `routes/api.attachments.ts` | Upload/listagem/download/remoção de anexos em `uploads/`. |
 | `POST /api/switch-scope` | `routes/api/switch-scope.ts` | Persiste o escopo ativo na sessão. |
 | `/api/reports` | `routes/api/reports.ts` | Reports de bug/feedback. |
@@ -88,6 +89,7 @@ Arquivos correspondentes: `app/routes/_app.<nome>.tsx` (admin em
 - `app/services/attachments.server.ts` — persistência de arquivos em `uploads/`.
 - `app/services/subscription-store.server.ts` — assinaturas/billing/webhooks.
 - `app/services/finance-agent.server.ts` — leitura/escrita do agente financeiro.
+- `app/services/realtime.server.ts` — conexão única PostgreSQL LISTEN (`finance_changes`) + emitter para SSE; triggers em `drizzle/0003_realtime_notifications.sql`; `useFinance` assina `/api/realtime` por escopo e mescla refreshes concorrentes.
 - `app/services/auth-direct.server.ts` / `session.server.ts` — autenticação e sessão.
 - Regra de escopo: `resolveAccountId(userId, scope)` valida a conta ativa.
   `PERSONAL` = conta pessoal do usuário; `ACCOUNT` = conta empresarial com membership.

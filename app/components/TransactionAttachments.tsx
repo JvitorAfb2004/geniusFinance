@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Paperclip, Trash2, FileText } from 'lucide-react';
 import { useFinance } from '../hooks/useFinance';
+import { FINANCE_REALTIME_EVENT, type FinanceChange } from '../lib/realtime';
 import type { AttachmentRecord } from '../services/attachments.server';
 
 function scopeQuery(scope: ReturnType<typeof useFinance>['activeScope']): string {
@@ -33,6 +34,15 @@ export function TransactionAttachments({ transactionId }: { transactionId: strin
   }, [query, transactionId]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const onSync = (event: Event) => {
+      const change = (event as CustomEvent<FinanceChange | null>).detail;
+      if (!change || change.table === 'transaction_attachments') void load();
+    };
+    window.addEventListener(FINANCE_REALTIME_EVENT, onSync);
+    return () => window.removeEventListener(FINANCE_REALTIME_EVENT, onSync);
+  }, [load]);
 
   const upload = async (file: File) => {
     setUploading(true);
